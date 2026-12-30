@@ -1,0 +1,26 @@
+using System;using System.IO;using System.Net.Sockets;using System.Diagnostics;using System.Threading;using System.Text;using System.Text.RegularExpressions;
+namespace BenchTerm {
+internal sealed partial class Session {
+ readonly object rttWrite=new object();int rttEpoch;int restart; // 0 normal; 1 reconnect; 2 reset + reconnect
+ readonly object ackGate=new object();bool awaitingRun;string runStatus;
+ internal void RequestRttRestart(bool reset){if(C.kind!="rtt"||(reset&&C.mode!="probe"))throw new InvalidOperationException(UiLang.T("设备复位需要由 LazyCatTerminal 管理的 J-Link Commander；附加模式请在 IDE 中复位。","Reset requires a Commander process managed by LazyCatTerminal. In attach mode, reset from your IDE."));
+ lock(rttWrite){if(stopping||!online||restart!=0)throw new InvalidOperationException(UiLang.T("此会话未连接或正在重连。","This session is offline or reconnecting."));if(reset&&(commander==null||commander.HasExited))throw new IOException(UiLang.T("Commander 已退出，不能复位目标。","Commander exited. Cannot reset the target."));Interlocked.Exchange(ref restart,reset?2:1);online=false;Interlocked.Increment(ref rttEpoch);Tuple<int,string> dropped;while(queue.TryTake(out dropped)){}State("restarting",reset?UiLang.T("正在复位目标并重新连接 RTT…","Resetting the target and reconnecting RTT…"):UiLang.T("正在重新连接 RTT…","Reconnecting RTT…"));Diagnostics.Event("INFO",reset?"rtt.reset.requested":"rtt.reconnect.requested","session="+Id.Substring(0,8));socket.Close();}}
+ void ObserveCommander(string line){if(line==null)return;lock(ackGate){if(!awaitingRun||runStatus=="error")return;
+ // Match a real status reply, not the reference text printed by '?' or RTT discovery chatter.
+ string reply=Regex.Replace(line.Trim(),@"^(?:J-Link>\s*)+","",RegexOptions.IgnoreCase);
+ if(Regex.IsMatch(reply,@"^(?:CPU|core|target)\s+(?:is\s+)?(?:running|not\s+halted)\s*[.!]?\s*$",RegexOptions.IgnoreCase)){runStatus="running";}
+ else if(Regex.IsMatch(reply,@"^(?:(?:CPU|core|target)\s+(?:is\s+)?halted\b|(?:\*+\s*)?ERROR:|(?:Failed to|Could not)\s+(?:reset|halt|start|resume|connect)\b|Cannot connect|Unknown command)",RegexOptions.IgnoreCase))runStatus="error";}}
+ static readonly object inputEncodingGate=new object();
+ // Framework's Process.Start chooses Console.InputEncoding for the redirected writer.
+ // Pin the encoding only during our serialized spawn; no BOM or dummy commands reach Commander.
+ static void StartCommanderAscii(Process p){lock(inputEncodingGate){var prev=Console.InputEncoding;bool change=prev.GetPreamble().Length!=0||prev.GetByteCount("r")!=1;try{if(change)Console.InputEncoding=new UTF8Encoding(false);p.Start();}finally{if(change)Console.InputEncoding=prev;}}}
+ static void WriteControl(Process p,string text){var stream=p.StandardInput.BaseStream;byte[] b=Encoding.ASCII.GetBytes(text);stream.Write(b,0,b.Length);stream.Flush();}
+ void ResetOwnedTarget(){ThrowIfStopped();if(commander==null||commander.HasExited)throw new IOException(UiLang.T("Commander 已退出，未发送复位。","Commander exited. No reset was sent."));lock(ackGate){runStatus=null;awaitingRun=true;}try{// V9.84 block-buffers redirected stdout. Commander's local help fills the buffer;
+ // it touches neither the target nor the RTT data channel. Never issue a second reset on timeout.
+ WriteControl(commander,"r\r\ng\r\nIsHalted\r\n?\r\n");Diagnostics.Event("INFO","rtt.reset.control.sent","session="+Id.Substring(0,8));var sw=Stopwatch.StartNew();while(sw.ElapsedMilliseconds<10000){ThrowIfStopped();lock(ackGate){if(runStatus=="error")throw new IOException(UiLang.T("Commander 报告错误或 CPU 未运行，复位结果未确认。未自动重试。","Commander reported an error or the CPU is not running. Reset was not confirmed and was not retried."));if(runStatus=="running")return;}if(commander.HasExited)break;Thread.Sleep(40);}throw new IOException(UiLang.T("未取得 Commander 的 CPU 运行回执；目标可能已复位。未自动重复复位，请检查探针及目标。","Commander did not confirm the CPU is running. The target may already have reset. No reset was repeated; check the target and probe."));}finally{lock(ackGate)awaitingRun=false;}}
+ // Only the reader thread rebinds the socket; the writer is serialized against disconnect.
+ void RttReadLoop(){var bytes=new byte[16384];var chars=new char[enc.GetMaxCharCount(bytes.Length)];while(true){var decoder=enc.GetDecoder();try{while(!stopping){int n=output.Read(bytes,0,bytes.Length);if(n<=0)break;CountReceived(n);int k=decoder.GetChars(bytes,0,n,chars,0,false);if(k>0)Receive(new string(chars,0,k));}}catch(Exception ex){if(stopping)return;if(Volatile.Read(ref restart)==0||(!(ex is IOException)&&!(ex is ObjectDisposedException)&&!(ex is SocketException)))throw;}
+ int tail=decoder.GetChars(bytes,0,0,chars,0,true);if(tail>0)Receive(new string(chars,0,tail));int action;lock(rttWrite){action=restart;if(stopping||action==0){online=false;return;}}
+ if(action==2){ResetOwnedTarget();Diagnostics.Event("INFO","rtt.reset.running","session="+Id.Substring(0,8));}ThrowIfStopped();OpenRttSocket(true);ThrowIfStopped();lock(rttWrite){ThrowIfStopped();online=true;Interlocked.Exchange(ref restart,0);State("live",action==2?UiLang.T("目标已恢复运行，RTT 已重新连接","Target resumed. RTT reconnected."):UiLang.T("RTT 已重新连接","RTT reconnected."));}Diagnostics.Event("INFO","rtt.reconnected","session="+Id.Substring(0,8));}}
+}
+}

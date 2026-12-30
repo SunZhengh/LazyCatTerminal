@@ -1,0 +1,265 @@
+'use strict';
+
+const Minazuki = (() => {
+  const canvas = document.getElementById('minazukiBlood');
+  const ctx = canvas.getContext('2d');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const profiles = [
+    { selector: '#brandMark', edge: 'left',   width: 4.7, period: 3650, delay:   0, fall: 22 },
+    { selector: '#brandMark', edge: 'right',  width: 2.5, period: 4820, delay: 420, fall: 14 },
+    { selector: '#dropLink', edge: 'left',   width: 2.8, period: 2460, delay: 170, fall: 12 },
+    { selector: '#renewLink', edge: 'right', width: 1.9, period: 3900, delay: 560, fall: 16 },
+    { selector: '#profilesBtn', edge: 'left', width: 2.9, period: 3520, delay: 300, fall: 13 },
+    { selector: '#connect', edge: 'left',   width: 3.3, period: 2920, delay: 120, fall: 17 },
+    { selector: '#connect', edge: 'right',  width: 2.1, period: 3320, delay: 510, fall: 10 },
+    { selector: '#settings', edge: 'right', width: 2.3, period: 4350, delay: 690, fall:  9 },
+    { selector: '#tabs .tab.active', edge: 'left', width: 3.1, period: 3120, delay:  80, fall:  8 },
+    { selector: '#tabs .tab:not(.active)', edge: 'right', width: 1.8, period: 4280, delay: 500, fall:  6 },
+    { selector: '#centerPane > main', edge: 'left', width: 4.2, period: 5450, delay: 150, fall: 14 },
+    { selector: '#centerPane > main', edge: 'right', width: 3.1, period: 6240, delay: 440, fall: 11 },
+    { selector: '#bars, #eol', edge: 'right', width: 1.8, period: 3860, delay: 450, fall:  8 },
+    { selector: '#buttons button:nth-child(odd)', edge: 'left', width: 2.4, period: 2750, delay: 220, fall: 11 },
+    { selector: '#buttons button:nth-child(even)', edge: 'right', width: 1.8, period: 3580, delay: 580, fall:  9 },
+    { selector: '#editBar', edge: 'right',  width: 2.2, period: 3270, delay: 400, fall: 14 },
+    { selector: '#command .prompt', edge: 'left', width: 2.2, period: 3050, delay: 240, fall:  9 },
+    { selector: '#send', edge: 'right',     width: 3.3, period: 2390, delay: 210, fall: 14 },
+    { selector: '#openLogs', edge: 'left',  width: 1.8, period: 4040, delay: 600, fall:  7 },
+  ];
+
+  let connected = false, frame = 0, started = 0, lastPaint = 0, dirty = true;
+  let streams = [];
+  const invalidate = () => { dirty = true; };
+  const resize = new ResizeObserver(invalidate);
+  const mutations = new MutationObserver(invalidate);
+
+  function borderPath(rect, edge) {
+    const left = edge === 'left';
+    const x = left ? rect.left + 1 : rect.right - 1;
+    const inward = left ? 1 : -1;
+    const top = rect.top + .7, bottom = rect.bottom - .7, height = bottom - top;
+    const bend = Math.min(3, height * .16);
+    const coordinates = [
+      [x + inward * (bend + 6), top],
+      [x + inward * bend, top],
+      [x + inward * bend * .34, top + bend * .23],
+      [x, top + bend],
+      [x + inward * .32, top + height * .31],
+      [x - inward * .26, top + height * .49],
+      [x + inward * .48, top + height * .68],
+      [x, bottom - bend],
+      [x + inward * bend * .32, bottom - bend * .3],
+      [x + inward * bend, bottom],
+    ];
+    let distance = 0;
+    return coordinates.map(([px, py], index) => {
+      if (index > 0) {
+        const [previousX, previousY] = coordinates[index - 1];
+        distance += Math.hypot(px - previousX, py - previousY);
+      }
+      return { x: px, y: py, distance };
+    });
+  }
+
+  function measure() {
+    dirty = false;
+    const scale = Math.min(devicePixelRatio, 2);
+    const width = Math.ceil(innerWidth * scale), height = Math.ceil(innerHeight * scale);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const scrollBounds = new Map(['tabs', 'buttons'].map(id => {
+      const element = document.getElementById(id);
+      return [element, element.getBoundingClientRect()];
+    }));
+    streams = profiles.flatMap(profile => Array.from(document.querySelectorAll(profile.selector), (element, index) => {
+      const rect = element.getBoundingClientRect();
+      const clip = scrollBounds.get(element.closest('#tabs, #buttons'));
+      if (rect.width < 12 || rect.height < 12 || (clip && (rect.right <= clip.left || rect.left >= clip.right))) return null;
+      const path = borderPath(rect, profile.edge);
+      return {
+        ...profile, path, clip,
+        delay: profile.delay + (index % 4) * 117,
+        period: profile.period + (index % 5) * 153,
+      };
+    })).filter(Boolean);
+  }
+
+  function pointAt(path, distance) {
+    for (let i = 1; i < path.length; i++) {
+      const to = path[i];
+      if (to.distance < distance) continue;
+      const from = path[i - 1];
+      const t = (distance - from.distance) / (to.distance - from.distance);
+      return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    }
+    return path[path.length - 1];
+  }
+
+  function trace(path, start, end) {
+    const from = pointAt(path, start), to = pointAt(path, end);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    for (const node of path) {
+      if (node.distance > start && node.distance < end) ctx.lineTo(node.x, node.y);
+    }
+    ctx.lineTo(to.x, to.y);
+    return to;
+  }
+
+  function stroke(color, width, alpha) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.globalAlpha = alpha;
+    ctx.stroke();
+  }
+
+  function film(path, reach, width, phase, alpha) {
+    if (reach < .25) return;
+    const outer = [], inner = [];
+    const count = Math.ceil(reach / 4);
+    for (let i = 0; i <= count; i++) {
+      const distance = reach * i / count;
+      const point = pointAt(path, distance);
+      const before = pointAt(path, Math.max(0, distance - 2));
+      const after = pointAt(path, Math.min(reach, distance + 2));
+      const dx = after.x - before.x, dy = after.y - before.y;
+      const length = Math.hypot(dx, dy);
+      const ripples = .66 + .16 * Math.sin(distance * .64) + .11 * Math.cos(distance * .29 - phase * 13);
+      const pool = .36 * Math.max(0, 1 - distance / 8) + .22 * Math.max(0, 1 - (reach - distance) / 5);
+      const radius = width * (ripples + pool) * .56;
+      const x = dy / length * radius, y = -dx / length * radius;
+      outer.push([point.x + x, point.y + y]);
+      inner.push([point.x - x * .83, point.y - y * .83]);
+    }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#7b1122';
+    ctx.beginPath();
+    ctx.moveTo(...outer[0]);
+    for (const point of outer.slice(1)) ctx.lineTo(...point);
+    for (let i = inner.length - 1; i >= 0; i--) ctx.lineTo(...inner[i]);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drop(x, y, width, length, alpha) {
+    // The neck tapers into a lower-heavy drop, with the reflection on its lit side.
+    const liquid = ctx.createLinearGradient(x - width * .55, y, x + width * .66, y + length);
+    liquid.addColorStop(0, '#36060c');
+    liquid.addColorStop(.38, '#8c1726');
+    liquid.addColorStop(.7, '#a32335');
+    liquid.addColorStop(1, '#32060d');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = liquid;
+    ctx.beginPath();
+    ctx.moveTo(x - width * .16, y);
+    ctx.bezierCurveTo(x - width * .18, y + length * .40, x - width * .63, y + length * .57, x - width * .59, y + length * .79);
+    ctx.bezierCurveTo(x - width * .51, y + length * 1.11, x + width * .51, y + length * 1.07, x + width * .58, y + length * .79);
+    ctx.bezierCurveTo(x + width * .60, y + length * .56, x + width * .21, y + length * .37, x + width * .15, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - width * .25, y + length * .58);
+    ctx.quadraticCurveTo(x - width * .44, y + length * .72, x - width * .28, y + length * .85);
+    stroke('#f29f9d', Math.max(.44, width * .14), alpha * .64);
+  }
+
+  function draw(stream, elapsed, reduced) {
+    if (elapsed < stream.delay) return;
+    const phase = (elapsed - stream.delay) % stream.period / stream.period;
+    const width = stream.width * (reduced ? .78 : 1);
+    const runoff = Math.min(phase / .62, 1);
+    const bottom = stream.path[stream.path.length - 1];
+    const reach = bottom.distance * (.4 * runoff + .6 * runoff * runoff);
+    const wetness = phase < .82 ? 1 : Math.max(.08, (1 - phase) / .18);
+    if (stream.clip) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(stream.clip.left, stream.clip.top, stream.clip.width, stream.clip.height + stream.fall);
+      ctx.clip();
+    }
+
+    // Keep a connected film from the upper seam all the way to the moving front.
+    const front = trace(stream.path, 0, reach);
+    stroke('#2e050a', width + .9, wetness * .53);
+    film(stream.path, reach, width, phase, wetness);
+    if (reach > 2) {
+      const glint = Math.min(reach, 3.5 + width * 1.6);
+      trace(stream.path, reach - glint, reach);
+      stroke('#cb5360', Math.max(.42, width * .22), wetness * .8);
+    }
+
+    if (phase < .62 && reach > 8) {
+      drop(front.x, front.y - width * .78, width * .71, width * 1.37, .92);
+    } else if (phase >= .62 && phase < .79) {
+      const swell = (phase - .62) / .17;
+      drop(bottom.x, bottom.y - .6, width * (.61 + swell * .51), width * (1.05 + swell * 1.5), .98);
+    } else if (phase >= .79 && phase < .97) {
+      const falling = (phase - .79) / .18;
+      const fall = stream.fall * (reduced ? .42 : 1);
+      drop(bottom.x, bottom.y - .6 + fall * falling * falling, width * (1.12 - falling * .34),
+        width * (2.55 - falling * .63), Math.min(1, (1 - falling) * 2.4));
+    }
+
+    if (stream.clip) ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function paint(now) {
+    frame = requestAnimationFrame(paint);
+    if (!dirty && now - lastPaint < 26) return;
+    if (dirty) measure();
+    lastPaint = now;
+    ctx.clearRect(0, 0, innerWidth + 1, innerHeight + 1);
+    const reduced = reducedMotion.matches;
+    const elapsed = (now - started) * (reduced ? .56 : 1);
+    for (const stream of streams) draw(stream, elapsed, reduced);
+  }
+
+  function start() {
+    if (document.hidden || frame) return;
+    dirty = true;
+    started = performance.now();
+    canvas.hidden = false;
+    for (const section of document.querySelectorAll('header, #tabs, main, #buttonbar, #command, footer')) resize.observe(section);
+    for (const id of ['tabs', 'buttons', 'tabTransport']) {
+      mutations.observe(document.getElementById(id), { attributes: true, childList: true, subtree: true });
+    }
+    frame = requestAnimationFrame(paint);
+  }
+
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    resize.disconnect();
+    mutations.disconnect();
+    canvas.hidden = true;
+    canvas.width = 1;
+    canvas.height = 1;
+    streams = [];
+  }
+
+  function setLive(live) {
+    if (connected === live) {
+      if (live) invalidate();
+      return;
+    }
+    connected = live;
+    document.body.toggleAttribute('data-minazuki-live', live);
+    if (live) start(); else stop();
+  }
+
+  window.addEventListener('resize', invalidate);
+  for (const id of ['tabs', 'buttons']) document.getElementById(id).addEventListener('scroll', invalidate, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (!connected) return;
+    if (document.hidden) stop(); else start();
+  });
+  reducedMotion.addEventListener('change', () => { started = performance.now(); });
+
+  return { setLive };
+})();
