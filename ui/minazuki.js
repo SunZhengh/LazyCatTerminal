@@ -10,8 +10,8 @@ const Minazuki = (() => {
     { selector: '#brandMark', origin: 'side', position: .68, edge: 'right', width: 2.5, period: 4820, delay: 420, fall: 14 },
     { selector: '#dropLink', origin: 'side', position: .36, edge: 'left', width: 2.8, period: 2460, delay: 170, fall: 12 },
     { selector: '#renewLink', origin: 'side', position: .69, edge: 'right', width: 1.9, period: 3900, delay: 560, fall: 16 },
-    { selector: '#profilesBtn', origin: 'top', position: .34, edge: 'left', width: 2.9, period: 3520, delay: 300, fall: 13 },
-    { selector: '#connect', origin: 'top', position: .68, edge: 'right', width: 3.3, period: 2920, delay: 120, fall: 17 },
+    { selector: '#profilesBtn', origin: 'top', position: .34, faceDrift: -3.2, width: 2.9, period: 3520, delay: 300, fall: 13 },
+    { selector: '#connect', origin: 'top', position: .68, faceDrift: 2.8, width: 3.3, period: 2920, delay: 120, fall: 17 },
     { selector: '#connect', origin: 'bottom', position: .32, edge: 'left', width: 2.1, period: 3320, delay: 510, fall: 10 },
     { selector: '#settings', origin: 'bottom', position: .58, edge: 'left', width: 2.3, period: 4350, delay: 690, fall: 9 },
     { selector: '#tabs .tab.active', origin: 'side', position: .49, edge: 'left', width: 3.1, period: 3120, delay: 80, fall: 8 },
@@ -28,13 +28,13 @@ const Minazuki = (() => {
   const shortcutOrigins = new Map([
     ['中断', { origin: 'side', position: .48, edge: 'left' }],
     ['回车', { origin: 'bottom', position: .64, edge: 'right' }],
-    ['Tab', { origin: 'top', position: .34, edge: 'left' }],
-    ['当前位置', { origin: 'top', position: .74, edge: 'right' }],
+    ['Tab', { origin: 'top', position: .34, faceDrift: -2.4 }],
+    ['当前位置', { origin: 'top', position: .74, faceDrift: 4.2 }],
     ['列目录', { origin: 'side', position: .56, edge: 'right' }],
     ['当前时间', { origin: 'bottom', position: .46, edge: 'left' }],
   ]);
   const customShortcutOrigins = [
-    { origin: 'top', position: .22, edge: 'left' },
+    { origin: 'top', position: .22, faceDrift: -2.7 },
     { origin: 'bottom', position: .70, edge: 'right' },
     { origin: 'side', position: .45, edge: 'right' },
     { origin: 'bottom', position: .30, edge: 'left' },
@@ -50,16 +50,17 @@ const Minazuki = (() => {
 
   function shortcutProfile(element, index) {
     const slot = index % customShortcutOrigins.length;
-    const origin = shortcutOrigins.get(element.dataset.builtin);
     const custom = customShortcutOrigins[slot];
-    return {
+    const origin = shortcutOrigins.get(element.dataset.builtin) ?? {
       ...custom, position: custom.position + .012 * (Math.floor(index / customShortcutOrigins.length) % 11),
+    };
+    return {
       ...origin,
       width: 2 + (slot % 3) * .32, period: 2620 + slot * 169, delay: 190 + slot * 63, fall: 8 + slot % 4,
     };
   }
 
-  function borderPath(rect, { edge, origin, position }) {
+  function streamPath(rect, { edge, origin, position, faceDrift }) {
     const left = edge === 'left';
     const x = left ? rect.left + 1 : rect.right - 1;
     const inward = left ? 1 : -1;
@@ -68,7 +69,17 @@ const Minazuki = (() => {
     const seamX = rect.left + 1 + (rect.width - 2) * position;
     const outlet = x + inward * bend;
     let coordinates;
-    if (origin === 'bottom') {
+    if (faceDrift !== undefined) {
+      const drift = faceDrift * Math.min(1, rect.width / 42);
+      coordinates = [
+        [seamX, top],
+        [seamX + drift * .14, top + height * .17],
+        [seamX + drift * .45, top + height * .36],
+        [seamX + drift * .27, top + height * .55],
+        [seamX + drift * .77, top + height * .77],
+        [seamX + drift, bottom],
+      ];
+    } else if (origin === 'bottom') {
       coordinates = [[seamX, bottom], [(seamX + outlet) / 2, bottom + .25], [outlet, bottom]];
     } else {
       const sideY = origin === 'side'
@@ -121,7 +132,8 @@ const Minazuki = (() => {
       const clip = scrollBounds.get(element.closest('#tabs, #buttons'));
       if (rect.width < 12 || rect.height < 12 || (clip && (rect.right <= clip.left || rect.left >= clip.right))) return null;
       return {
-        width: profile.width, fall: profile.fall, path: borderPath(rect, profile), clip,
+        width: profile.width, fall: profile.fall, path: streamPath(rect, profile), clip,
+        face: profile.faceDrift !== undefined,
         delay: profile.delay + (index % 4) * 117,
         period: profile.period + (index % 5) * 153,
       };
@@ -219,7 +231,7 @@ const Minazuki = (() => {
     const runoff = Math.min(phase / .62, 1);
     const bottom = stream.path[stream.path.length - 1];
     const reach = bottom.distance * (.4 * runoff + .6 * runoff * runoff);
-    const wetness = phase < .82 ? 1 : Math.max(.08, (1 - phase) / .18);
+    const wetness = (phase < .82 ? 1 : Math.max(.08, (1 - phase) / .18)) * (stream.face ? .86 : 1);
     if (stream.clip) {
       ctx.save();
       ctx.beginPath();

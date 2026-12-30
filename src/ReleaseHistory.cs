@@ -9,11 +9,12 @@ namespace BenchTerm {
 // Add each release at the head of this offline catalog. The first entry, Windows file metadata,
 // diagnostic logs and Settings share the same current version.
 internal static class ReleaseHistory {
- internal const string Current="1.27";
+ internal const string Current="1.28";
  static object Entry(string version,string title,params string[][] notes){return new{version=version,title=title,notes=notes};}
  static string[] Note(string type,string text){return new[]{type,text};}
  internal static readonly object[] Entries={
-  Entry(Current,"「皆尽」原版画面与渗血位置",Note("变更","卯之花烈头像和终端背景改用《BLEACH 千年血战篇》第 10 话原版动画画面。"),Note("使用","各控件的渗血位置独立设置。会话管理器从上沿渗出，断开从左侧渗出，重连从右侧偏下渗出，设置和发送从不同的底缝位置蓄血。当前标签断开时立即清除血流和血滴。")),
+  Entry(Current,"「皆尽」控件正面血流",Note("变更","会话管理器、新建连接和部分快捷按钮的上沿血流沿控件正面下淌，到下沿蓄成血滴。按钮栏下拉框的上沿血流仍沿边框下滑。")),
+  Entry("1.27","「皆尽」原版画面与渗血位置",Note("变更","卯之花烈头像和终端背景改用《BLEACH 千年血战篇》第 10 话原版动画画面。"),Note("使用","各控件的渗血位置独立设置。会话管理器从上沿渗出，断开从左侧渗出，重连从右侧偏下渗出，设置和发送从不同的底缝位置蓄血。当前标签断开时立即清除血流和血滴。")),
   Entry("1.26","「皆尽」主题重制",Note("变更","卯之花烈头像和终端暗景采用真人扮演摄影，黑漆色顶栏搭配骨白控件和暗血红边缘。"),Note("使用","连接后，血液从接缝渗出，沿头像、控件和终端的边框下滑，在底角聚集成滴。断开时血流和血滴立即清除。系统开启「减少动态效果」时放慢流动并缩短落距。")),
   Entry("1.25","卯之花烈 · 卍解「皆尽」",Note("新增","在「设置 → 外观主题」选择死神 BLEACH 的卯之花烈主题。白色顶栏、黑底终端与血红色水纹呼应卍解「皆尽」。"),Note("使用","当前标签连接成功后，头像和操作图标分别落下厚滴、双滴、细丝和快滴。断开时立即清除血滴，重连成功后恢复。开启系统的「减少动态效果」时，血滴落得更短、更慢。")),
   Entry("1.24","00 高达 TRANS-AM",Note("新增","00 高达显示活动会话的 RX 速率。速率超过 15 KiB/s 时进入 TRANS-AM，按钮、仪表、图标、边框和 GN 粒子点亮粉色光效。"),Note("使用","速率降到阈值或以下、断开连接或切走当前会话时退出 TRANS-AM。开启系统的「减少动态效果」时保留粉色光效。")),
