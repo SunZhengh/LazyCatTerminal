@@ -4,26 +4,42 @@ const Minazuki = (() => {
   const canvas = document.getElementById('minazukiBlood');
   const ctx = canvas.getContext('2d');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  // Positions run left to right on horizontal seams, and top to bottom on side seams.
   const profiles = [
-    { selector: '#brandMark', edge: 'left',   width: 4.7, period: 3650, delay:   0, fall: 22 },
-    { selector: '#brandMark', edge: 'right',  width: 2.5, period: 4820, delay: 420, fall: 14 },
-    { selector: '#dropLink', edge: 'left',   width: 2.8, period: 2460, delay: 170, fall: 12 },
-    { selector: '#renewLink', edge: 'right', width: 1.9, period: 3900, delay: 560, fall: 16 },
-    { selector: '#profilesBtn', edge: 'left', width: 2.9, period: 3520, delay: 300, fall: 13 },
-    { selector: '#connect', edge: 'left',   width: 3.3, period: 2920, delay: 120, fall: 17 },
-    { selector: '#connect', edge: 'right',  width: 2.1, period: 3320, delay: 510, fall: 10 },
-    { selector: '#settings', edge: 'right', width: 2.3, period: 4350, delay: 690, fall:  9 },
-    { selector: '#tabs .tab.active', edge: 'left', width: 3.1, period: 3120, delay:  80, fall:  8 },
-    { selector: '#tabs .tab:not(.active)', edge: 'right', width: 1.8, period: 4280, delay: 500, fall:  6 },
-    { selector: '#centerPane > main', edge: 'left', width: 4.2, period: 5450, delay: 150, fall: 14 },
-    { selector: '#centerPane > main', edge: 'right', width: 3.1, period: 6240, delay: 440, fall: 11 },
-    { selector: '#bars, #eol', edge: 'right', width: 1.8, period: 3860, delay: 450, fall:  8 },
-    { selector: '#buttons button:nth-child(odd)', edge: 'left', width: 2.4, period: 2750, delay: 220, fall: 11 },
-    { selector: '#buttons button:nth-child(even)', edge: 'right', width: 1.8, period: 3580, delay: 580, fall:  9 },
-    { selector: '#editBar', edge: 'right',  width: 2.2, period: 3270, delay: 400, fall: 14 },
-    { selector: '#command .prompt', edge: 'left', width: 2.2, period: 3050, delay: 240, fall:  9 },
-    { selector: '#send', edge: 'right',     width: 3.3, period: 2390, delay: 210, fall: 14 },
-    { selector: '#openLogs', edge: 'left',  width: 1.8, period: 4040, delay: 600, fall:  7 },
+    { selector: '#brandMark', origin: 'side', position: .26, edge: 'left', width: 4.7, period: 3650, delay: 0, fall: 22 },
+    { selector: '#brandMark', origin: 'side', position: .68, edge: 'right', width: 2.5, period: 4820, delay: 420, fall: 14 },
+    { selector: '#dropLink', origin: 'side', position: .36, edge: 'left', width: 2.8, period: 2460, delay: 170, fall: 12 },
+    { selector: '#renewLink', origin: 'side', position: .69, edge: 'right', width: 1.9, period: 3900, delay: 560, fall: 16 },
+    { selector: '#profilesBtn', origin: 'top', position: .34, edge: 'left', width: 2.9, period: 3520, delay: 300, fall: 13 },
+    { selector: '#connect', origin: 'top', position: .68, edge: 'right', width: 3.3, period: 2920, delay: 120, fall: 17 },
+    { selector: '#connect', origin: 'bottom', position: .32, edge: 'left', width: 2.1, period: 3320, delay: 510, fall: 10 },
+    { selector: '#settings', origin: 'bottom', position: .58, edge: 'left', width: 2.3, period: 4350, delay: 690, fall: 9 },
+    { selector: '#tabs .tab.active', origin: 'side', position: .49, edge: 'left', width: 3.1, period: 3120, delay: 80, fall: 8 },
+    { selector: '#tabs .tab:not(.active)', origin: 'bottom', position: .78, edge: 'right', width: 1.8, period: 4280, delay: 500, fall: 6 },
+    { selector: '#centerPane > main', origin: 'side', position: .09, edge: 'left', width: 4.2, period: 5450, delay: 150, fall: 14 },
+    { selector: '#centerPane > main', origin: 'side', position: .33, edge: 'right', width: 3.1, period: 6240, delay: 440, fall: 11 },
+    { selector: '#bars', origin: 'top', position: .81, edge: 'right', width: 1.8, period: 3860, delay: 450, fall: 8 },
+    { selector: '#eol', origin: 'side', position: .57, edge: 'left', width: 2, period: 3080, delay: 350, fall: 10 },
+    { selector: '#editBar', origin: 'side', position: .24, edge: 'right', width: 2.2, period: 3270, delay: 400, fall: 14 },
+    { selector: '#command .prompt', origin: 'bottom', position: .48, edge: 'left', width: 2.2, period: 3050, delay: 240, fall: 9 },
+    { selector: '#send', origin: 'bottom', position: .74, edge: 'right', width: 3.3, period: 2390, delay: 210, fall: 14 },
+    { selector: '#openLogs', origin: 'bottom', position: .21, edge: 'left', width: 1.8, period: 4040, delay: 600, fall: 7 },
+  ];
+  const shortcutOrigins = new Map([
+    ['中断', { origin: 'side', position: .48, edge: 'left' }],
+    ['回车', { origin: 'bottom', position: .64, edge: 'right' }],
+    ['Tab', { origin: 'top', position: .34, edge: 'left' }],
+    ['当前位置', { origin: 'top', position: .74, edge: 'right' }],
+    ['列目录', { origin: 'side', position: .56, edge: 'right' }],
+    ['当前时间', { origin: 'bottom', position: .46, edge: 'left' }],
+  ]);
+  const customShortcutOrigins = [
+    { origin: 'top', position: .22, edge: 'left' },
+    { origin: 'bottom', position: .70, edge: 'right' },
+    { origin: 'side', position: .45, edge: 'right' },
+    { origin: 'bottom', position: .30, edge: 'left' },
+    { origin: 'top', position: .61, edge: 'right' },
+    { origin: 'side', position: .61, edge: 'left' },
   ];
 
   let connected = false, frame = 0, started = 0, lastPaint = 0, dirty = true;
@@ -32,24 +48,48 @@ const Minazuki = (() => {
   const resize = new ResizeObserver(invalidate);
   const mutations = new MutationObserver(invalidate);
 
-  function borderPath(rect, edge) {
+  function shortcutProfile(element, index) {
+    const slot = index % customShortcutOrigins.length;
+    const origin = shortcutOrigins.get(element.dataset.builtin);
+    const custom = customShortcutOrigins[slot];
+    return {
+      ...custom, position: custom.position + .012 * (Math.floor(index / customShortcutOrigins.length) % 11),
+      ...origin,
+      width: 2 + (slot % 3) * .32, period: 2620 + slot * 169, delay: 190 + slot * 63, fall: 8 + slot % 4,
+    };
+  }
+
+  function borderPath(rect, { edge, origin, position }) {
     const left = edge === 'left';
     const x = left ? rect.left + 1 : rect.right - 1;
     const inward = left ? 1 : -1;
     const top = rect.top + .7, bottom = rect.bottom - .7, height = bottom - top;
     const bend = Math.min(3, height * .16);
-    const coordinates = [
-      [x + inward * (bend + 6), top],
-      [x + inward * bend, top],
-      [x + inward * bend * .34, top + bend * .23],
-      [x, top + bend],
-      [x + inward * .32, top + height * .31],
-      [x - inward * .26, top + height * .49],
-      [x + inward * .48, top + height * .68],
-      [x, bottom - bend],
-      [x + inward * bend * .32, bottom - bend * .3],
-      [x + inward * bend, bottom],
-    ];
+    const seamX = rect.left + 1 + (rect.width - 2) * position;
+    const outlet = x + inward * bend;
+    let coordinates;
+    if (origin === 'bottom') {
+      coordinates = [[seamX, bottom], [(seamX + outlet) / 2, bottom + .25], [outlet, bottom]];
+    } else {
+      const sideY = origin === 'side'
+        ? Math.min(bottom - bend - .8, Math.max(top + bend, top + height * position))
+        : top + bend;
+      const descent = bottom - bend - sideY;
+      const upper = origin === 'top' ? [
+        [seamX, top],
+        [outlet, top],
+        [x + inward * bend * .34, top + bend * .23],
+      ] : [];
+      coordinates = [
+        ...upper, [x, sideY],
+        [x + inward * .32, sideY + descent * .28],
+        [x - inward * .26, sideY + descent * .52],
+        [x + inward * .48, sideY + descent * .75],
+        [x, bottom - bend],
+        [x + inward * bend * .32, bottom - bend * .3],
+        [outlet, bottom],
+      ];
+    }
     let distance = 0;
     return coordinates.map(([px, py], index) => {
       if (index > 0) {
@@ -76,17 +116,21 @@ const Minazuki = (() => {
       const element = document.getElementById(id);
       return [element, element.getBoundingClientRect()];
     }));
-    streams = profiles.flatMap(profile => Array.from(document.querySelectorAll(profile.selector), (element, index) => {
+    function measureStream(element, profile, index) {
       const rect = element.getBoundingClientRect();
       const clip = scrollBounds.get(element.closest('#tabs, #buttons'));
       if (rect.width < 12 || rect.height < 12 || (clip && (rect.right <= clip.left || rect.left >= clip.right))) return null;
-      const path = borderPath(rect, profile.edge);
       return {
-        ...profile, path, clip,
+        width: profile.width, fall: profile.fall, path: borderPath(rect, profile), clip,
         delay: profile.delay + (index % 4) * 117,
         period: profile.period + (index % 5) * 153,
       };
-    })).filter(Boolean);
+    }
+    const controls = profiles.flatMap(profile => Array.from(document.querySelectorAll(profile.selector),
+      (element, index) => measureStream(element, profile, index)));
+    const shortcuts = Array.from(document.querySelectorAll('#buttons button'),
+      (element, index) => measureStream(element, shortcutProfile(element, index), index));
+    streams = controls.concat(shortcuts).filter(Boolean);
   }
 
   function pointAt(path, distance) {
@@ -183,7 +227,7 @@ const Minazuki = (() => {
       ctx.clip();
     }
 
-    // Keep a connected film from the upper seam all the way to the moving front.
+    // Keep a connected trail from the chosen seam to the moving front.
     const front = trace(stream.path, 0, reach);
     stroke('#2e050a', width + .9, wetness * .53);
     film(stream.path, reach, width, phase, wetness);
@@ -193,7 +237,9 @@ const Minazuki = (() => {
       stroke('#cb5360', Math.max(.42, width * .22), wetness * .8);
     }
 
-    if (phase < .62 && reach > 8) {
+    const behind = pointAt(stream.path, Math.max(0, reach - 2));
+    const descending = front.y - behind.y > Math.abs(front.x - behind.x);
+    if (phase < .62 && reach > 8 && descending) {
       drop(front.x, front.y - width * .78, width * .71, width * 1.37, .92);
     } else if (phase >= .62 && phase < .79) {
       const swell = (phase - .62) / .17;

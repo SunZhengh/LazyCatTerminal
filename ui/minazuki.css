@@ -144,7 +144,7 @@ body[data-theme="minazuki"][data-layout] {
     aspect-ratio: 16 / 9;
     background: url(icons/minazuki-background.jpg) right 43% / cover no-repeat;
     mask-image: linear-gradient(90deg, transparent, #000 62%);
-    opacity: .23;
+    opacity: .56;
     pointer-events: none;
   }
 
@@ -296,7 +296,7 @@ body[data-theme="minazuki"][data-layout] {
     }
 
     & #command .tag { display: none; }
-    & main::before { opacity: .15; }
+    & main::before { opacity: .38; }
   }
 
   @media (max-height: 410px) {
