@@ -3,7 +3,11 @@
 const Minazuki = (() => {
   const canvas = document.getElementById('minazukiBlood');
   const ctx = canvas.getContext('2d');
+  const poolCanvas = document.getElementById('minazukiPool');
+  const poolContext = poolCanvas.getContext('2d');
+  const poolFloor = poolCanvas.parentElement;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const floorFillMs = 6 * 60 * 1000, poolCapacityMs = 60 * 60 * 1000;
   // Positions and spans are fractions of the control's edge. Lower outlets are relative to their span.
   const profiles = [
     { selector: '#brandMark', origin: 'side', position: .26, edge: 'left', width: 4.7, period: 3650, delay: 0, fall: 22 },
@@ -42,7 +46,8 @@ const Minazuki = (() => {
     { origin: 'side', position: .61, edge: 'left' },
   ];
 
-  let connected = false, frame = 0, started = 0, lastPaint = 0, dirty = true;
+  let connectedAt = null, frame = 0, started = 0, lastPaint = 0, dirty = true;
+  let poolWidth = 0, poolHeight = 0;
   let streams = [];
   const invalidate = () => { dirty = true; };
   const resize = new ResizeObserver(invalidate);
@@ -121,6 +126,15 @@ const Minazuki = (() => {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    poolWidth = poolFloor.clientWidth;
+    poolHeight = poolFloor.clientHeight;
+    const poolPixelsWide = Math.ceil(poolWidth * scale), poolPixelsHigh = Math.ceil(poolHeight * scale);
+    if (poolCanvas.width !== poolPixelsWide || poolCanvas.height !== poolPixelsHigh) {
+      poolCanvas.width = poolPixelsWide;
+      poolCanvas.height = poolPixelsHigh;
+    }
+    poolContext.setTransform(scale, 0, 0, scale, 0, 0);
+    poolContext.lineJoin = poolContext.lineCap = 'round';
 
     const scrollBounds = new Map(['tabs', 'buttons'].map(id => {
       const element = document.getElementById(id);
@@ -387,6 +401,91 @@ const Minazuki = (() => {
     ctx.globalAlpha = 1;
   }
 
+  function drawBloodPool(now, reduced) {
+    const ctx = poolContext, width = poolWidth, height = poolHeight;
+    if (!width || !height) return;
+    ctx.clearRect(0, 0, width + 1, height + 1);
+    const elapsed = now - connectedAt;
+    if (elapsed <= 0) return;
+    // Keep the layer thin until it reaches both sides, then raise the level.
+    const coverage = Math.min(1, elapsed / floorFillMs);
+    const rise = Math.max(0, Math.min(1, (elapsed - floorFillMs) / (poolCapacityMs - floorFillMs)));
+    const ceiling = .65, filmDepth = 2.5;
+    const top = (height - filmDepth) * (1 - rise) + ceiling * rise;
+    const depth = height - top;
+    const basin = width * .38;
+    const left = basin * (1 - coverage), right = basin + (width - basin) * coverage;
+    const span = right - left;
+    if (span < .35) return;
+    const taper = Math.min(4.5, span * .25) * Math.min(1, (1 - coverage) * 15);
+    const phase = reduced ? 0 : now;
+    const swell = Math.min(.23, rise * 1.5, (top - ceiling) * .34);
+    const surface = Array.from({ length: 65 }, (_, i) => {
+      const t = i / 64;
+      const x = left + taper + (span - taper * 2) * t;
+      const ripple = .68 * Math.sin(x * .073 + phase * .00104) + .32 * Math.sin(x * .11 - phase * .00132);
+      return { x, y: Math.max(ceiling, top + ripple * swell) };
+    });
+    const first = surface[0], last = surface[surface.length - 1];
+
+    const blood = ctx.createLinearGradient(0, top, 0, height);
+    blood.addColorStop(0, '#760d25');
+    blood.addColorStop(.17, '#620a1e');
+    blood.addColorStop(.51, '#490715');
+    blood.addColorStop(1, '#31050e');
+    ctx.beginPath();
+    ctx.moveTo(left, height);
+    ctx.quadraticCurveTo(left + taper * .45, first.y, first.x, first.y);
+    for (const point of surface) ctx.lineTo(point.x, point.y);
+    ctx.quadraticCurveTo(right - taper * .45, last.y, right, height);
+    ctx.closePath();
+    ctx.fillStyle = blood;
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    const reflection = ctx.createLinearGradient(left, 0, right, 0);
+    reflection.addColorStop(0, '#ce253900');
+    reflection.addColorStop(.21, '#de334c32');
+    reflection.addColorStop(.37, '#c5344c06');
+    reflection.addColorStop(.68, '#dc455438');
+    reflection.addColorStop(.85, '#bd233b11');
+    reflection.addColorStop(1, '#b32a4000');
+    ctx.fillStyle = reflection;
+    ctx.fillRect(left, top - .25, span, depth);
+
+    if (depth > 7 && !reduced) {
+      for (const [position, interval] of [[.19, 2670], [.49, 3830], [.75, 3160]]) {
+        const x = width * position;
+        if (x < left + 12 || x > right - 12) continue;
+        const y = top + Math.min(4, depth * .22);
+        const pulse = ((phase + 530 * position) % interval) / interval;
+        if (pulse > .55) continue;
+        const amount = pulse / .55;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 2 + amount * 17, .65 + amount * 1.9, 0, .10, Math.PI * 1.85);
+        ctx.strokeStyle = 'rgba(229,100,122,' + (.23 * (1 - amount)) + ')';
+        ctx.lineWidth = .66;
+        ctx.stroke();
+      }
+    }
+
+    const edgeLight = ctx.createLinearGradient(left, 0, right, 0);
+    edgeLight.addColorStop(0, '#9f263953');
+    edgeLight.addColorStop(.20, '#d04a5baf');
+    edgeLight.addColorStop(.39, '#9c203548');
+    edgeLight.addColorStop(.61, '#e76371a1');
+    edgeLight.addColorStop(.84, '#ba344764');
+    edgeLight.addColorStop(1, '#a4283b5b');
+    ctx.beginPath();
+    ctx.moveTo(first.x, first.y + .29);
+    for (const point of surface) ctx.lineTo(point.x, point.y + .29);
+    ctx.strokeStyle = edgeLight;
+    ctx.lineWidth = .82;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function paint(now) {
     frame = requestAnimationFrame(paint);
     if (!dirty && now - lastPaint < 26) return;
@@ -395,6 +494,7 @@ const Minazuki = (() => {
     ctx.clearRect(0, 0, innerWidth + 1, innerHeight + 1);
     const reduced = reducedMotion.matches;
     const elapsed = (now - started) * (reduced ? .56 : 1);
+    drawBloodPool(now, reduced);
     for (const stream of streams) draw(stream, elapsed, reduced);
   }
 
@@ -402,7 +502,7 @@ const Minazuki = (() => {
     if (document.hidden || frame) return;
     dirty = true;
     started = performance.now();
-    canvas.hidden = false;
+    canvas.hidden = poolCanvas.hidden = false;
     for (const section of document.querySelectorAll('header, #tabs, main, #buttonbar, #command, footer')) resize.observe(section);
     for (const id of ['tabs', 'buttons', 'tabTransport']) {
       mutations.observe(document.getElementById(id), { attributes: true, childList: true, subtree: true });
@@ -415,29 +515,34 @@ const Minazuki = (() => {
     frame = 0;
     resize.disconnect();
     mutations.disconnect();
-    canvas.hidden = true;
+    canvas.hidden = poolCanvas.hidden = true;
     canvas.width = 1;
     canvas.height = 1;
+    poolCanvas.width = poolCanvas.height = 1;
+    poolWidth = poolHeight = 0;
     streams = [];
   }
 
-  function setLive(live) {
-    if (connected === live) {
-      if (live) invalidate();
-      return;
+  function setConnection(since) {
+    if (connectedAt !== since) {
+      connectedAt = since;
+      document.body.toggleAttribute('data-minazuki-live', since !== null);
+      if (since === null) stop();
+      else if (frame) drawBloodPool(performance.now(), reducedMotion.matches);
     }
-    connected = live;
-    document.body.toggleAttribute('data-minazuki-live', live);
-    if (live) start(); else stop();
+    if (since !== null) {
+      invalidate();
+      start();
+    }
   }
 
   window.addEventListener('resize', invalidate);
   for (const id of ['tabs', 'buttons']) document.getElementById(id).addEventListener('scroll', invalidate, { passive: true });
   document.addEventListener('visibilitychange', () => {
-    if (!connected) return;
+    if (connectedAt === null) return;
     if (document.hidden) stop(); else start();
   });
   reducedMotion.addEventListener('change', () => { started = performance.now(); });
 
-  return { setLive };
+  return { setConnection };
 })();

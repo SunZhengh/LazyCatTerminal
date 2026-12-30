@@ -188,8 +188,20 @@ body[data-theme="minazuki"][data-layout] {
   }
 
   & footer {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
     height: 35px;
     padding: 4px 14px 11px;
+  }
+
+  & #minazukiPool {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    pointer-events: none;
   }
 
   & #openLogs {

@@ -160,7 +160,7 @@ function themeFields(s) {
 
 function updateThemeInfo(s) {
   const live = s?.state === 'live' && !s.changing;
-  Minazuki.setLive(themeShown === 'minazuki' && live);
+  Minazuki.setConnection(themeShown === 'minazuki' && live ? s.connectedAt : null);
   Aizen.sync(themeShown === 'aizen', live);
   const gundam = themeShown === 'gundam00' || MobileSuitThemes.has(themeShown);
   if (!gundam && $('toolRail').hidden && $('paramStrip').hidden) return;
