@@ -131,8 +131,15 @@ const Minazuki = (() => {
       const rect = element.getBoundingClientRect();
       const clip = scrollBounds.get(element.closest('#tabs, #buttons'));
       if (rect.width < 12 || rect.height < 12 || (clip && (rect.right <= clip.left || rect.left >= clip.right))) return null;
+      const path = streamPath(rect, profile);
+      const pool = profile.origin === 'top' ? {
+        fillTime: 650 + profile.width * 95,
+        left: path[0].x - rect.left - 2,
+        right: rect.right - path[0].x - 2,
+        skew: (profile.faceDrift ?? (profile.edge === 'left' ? -1 : 1)) < 0 ? -.19 : .19,
+      } : null;
       return {
-        width: profile.width, fall: profile.fall, path: streamPath(rect, profile), clip,
+        width: profile.width, fall: profile.fall, path, pool, clip,
         face: profile.faceDrift !== undefined,
         delay: profile.delay + (index % 4) * 117,
         period: profile.period + (index % 5) * 153,
@@ -186,8 +193,8 @@ const Minazuki = (() => {
       const dx = after.x - before.x, dy = after.y - before.y;
       const length = Math.hypot(dx, dy);
       const ripples = .66 + .16 * Math.sin(distance * .64) + .11 * Math.cos(distance * .29 - phase * 13);
-      const pool = .36 * Math.max(0, 1 - distance / 8) + .22 * Math.max(0, 1 - (reach - distance) / 5);
-      const radius = width * (ripples + pool) * .56;
+      const thickening = .36 * Math.max(0, 1 - distance / 8) + .22 * Math.max(0, 1 - (reach - distance) / 5);
+      const radius = width * (ripples + thickening) * .56;
       const x = dy / length * radius, y = -dx / length * radius;
       outer.push([point.x + x, point.y + y]);
       inner.push([point.x - x * .83, point.y - y * .83]);
@@ -224,21 +231,51 @@ const Minazuki = (() => {
     stroke('#f29f9d', Math.max(.44, width * .14), alpha * .64);
   }
 
-  function draw(stream, elapsed, reduced) {
-    if (elapsed < stream.delay) return;
-    const phase = (elapsed - stream.delay) % stream.period / stream.period;
-    const width = stream.width * (reduced ? .78 : 1);
+  function drawRimPool(stream, width, cycleTime, phase, returning) {
+    const { x, y } = stream.path[0];
+    const { fillTime, left, right, skew } = stream.pool;
+    const residue = .13;
+    const seed = returning ? residue : 0;
+    const amount = phase < 0
+      ? seed + (1 - seed) * cycleTime / fillTime
+      : residue + (1 - residue) * Math.max(0, 1 - phase / .82) ** 1.55;
+    if (amount < .015) return;
+
+    // The wet rim widens before its meniscus sags over the lip.
+    const spread = width * (.65 + 3.65 * Math.sqrt(amount));
+    const a = Math.min(left, spread * (1 - skew));
+    const b = Math.min(right, spread * (1 + skew));
+    const rise = .3 + width * (.18 + amount * .47);
+    const sag = Math.max(0, (amount - .68) / .32);
+    const depth = width * (.1 + amount * .49 + sag * .48);
+    const alpha = Math.min(.96, amount * 2.5 + .14);
+    const liquid = ctx.createLinearGradient(0, y - rise, 0, y + depth);
+    liquid.addColorStop(0, '#420a16');
+    liquid.addColorStop(.37, '#9e293c');
+    liquid.addColorStop(.7, '#791022');
+    liquid.addColorStop(1, '#350711');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = liquid;
+    ctx.beginPath();
+    ctx.moveTo(x - a, y + .13);
+    ctx.bezierCurveTo(x - a * .77, y - rise * .24, x - a * .42, y - rise, x - a * .11, y - rise * .88);
+    ctx.bezierCurveTo(x + b * .28, y - rise * 1.24, x + b * .7, y - rise * .14, x + b, y + .13);
+    ctx.bezierCurveTo(x + b * .79, y + depth * .24, x + b * .34, y + depth * .14, x + width * .37, y + depth * .73);
+    ctx.bezierCurveTo(x + width * .17, y + depth * 1.21, x - width * .31, y + depth * 1.15, x - width * .51, y + depth * .62);
+    ctx.bezierCurveTo(x - a * .43, y + depth * .17, x - a * .73, y + depth * .3, x - a, y + .13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - a * .5, y - rise * .32);
+    ctx.quadraticCurveTo(x - a * .17, y - rise * .87, x + b * .16, y - rise * .61);
+    stroke('#e18b89', Math.max(.4, width * .15), alpha * .62);
+  }
+
+  function drawRunoff(stream, phase, width, reduced) {
     const runoff = Math.min(phase / .62, 1);
     const bottom = stream.path[stream.path.length - 1];
     const reach = bottom.distance * (.4 * runoff + .6 * runoff * runoff);
     const wetness = (phase < .82 ? 1 : Math.max(.08, (1 - phase) / .18)) * (stream.face ? .86 : 1);
-    if (stream.clip) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(stream.clip.left, stream.clip.top, stream.clip.width, stream.clip.height + stream.fall);
-      ctx.clip();
-    }
-
     // Keep a connected trail from the chosen seam to the moving front.
     const front = trace(stream.path, 0, reach);
     stroke('#2e050a', width + .9, wetness * .53);
@@ -262,7 +299,25 @@ const Minazuki = (() => {
       drop(bottom.x, bottom.y - .6 + fall * falling * falling, width * (1.12 - falling * .34),
         width * (2.55 - falling * .63), Math.min(1, (1 - falling) * 2.4));
     }
+  }
 
+  function draw(stream, elapsed, reduced) {
+    const age = elapsed - stream.delay;
+    if (age < 0) return;
+    const fillTime = stream.pool?.fillTime ?? 0;
+    const period = stream.period + fillTime;
+    const cycleTime = age % period;
+    const phase = (cycleTime - fillTime) / stream.period;
+    const width = stream.width * (reduced ? .78 : 1);
+    if (stream.clip) {
+      const rise = stream.pool ? 3 : 0;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(stream.clip.left, stream.clip.top - rise, stream.clip.width, stream.clip.height + stream.fall + rise);
+      ctx.clip();
+    }
+    if (phase >= 0) drawRunoff(stream, phase, width, reduced);
+    if (stream.pool) drawRimPool(stream, width, cycleTime, phase, age >= period);
     if (stream.clip) ctx.restore();
     ctx.globalAlpha = 1;
   }
