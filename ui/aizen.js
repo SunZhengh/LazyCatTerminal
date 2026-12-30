@@ -7,6 +7,8 @@ const Aizen = (() => {
   const backdrop = new Image();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const tau = 2 * Math.PI;
+  const crackHold = 500;
+  const glassFade = 410;
   let enabled = false, live = false, frame = 0;
   let ripples = [], glass = null;
 
@@ -59,11 +61,16 @@ const Aizen = (() => {
     if (!point) return;
     const at = performance.now(), gentle = reducedMotion.matches;
     const previous = ripples[ripples.length - 1];
-    if (typing && previous?.typing && at - previous.at < 145) return;
-    const rings = gentle ? 2 : 3, travel = gentle ? 1010 : typing ? 920 : 1040;
+    if (typing && (ripples.length >= 7 || (previous?.typing && at - previous.at < 355))) return;
+    const ratio = .92;
+    const corner = Math.hypot(Math.max(point.x, innerWidth - point.x),
+      Math.max(point.y, innerHeight - point.y) / ratio);
+    const extent = corner * 1.075 + 22;
+    const rings = gentle ? 5 : 7, gap = gentle ? 132 : 116;
+    const travel = clamp(extent / (gentle ? 288 : 270) * 1000, 2280, 4100);
     ripples.push({
-      ...point, at, typing, gentle, rings, travel,
-      duration: travel + (rings - 1) * 74,
+      ...point, at, typing, gentle, ratio, extent, rings, gap, travel,
+      duration: travel + (rings - 1) * gap,
     });
     if (ripples.length > 9) ripples.shift();
     queue();
@@ -105,7 +112,7 @@ const Aizen = (() => {
     ctx.beginPath();
     for (let i = 0; i <= steps; i++) {
       const angle = i / steps * tau;
-      const swell = 1 + .021 * Math.sin(angle * 3 + phase) + .013 * Math.sin(angle * 7 - phase);
+      const swell = 1 + .013 * Math.sin(angle * 3 + phase) + .008 * Math.sin(angle * 7 - phase);
       const x = wave.x + Math.cos(angle) * radius * swell;
       const y = wave.y + Math.sin(angle) * radius * ratio * swell;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
@@ -115,21 +122,19 @@ const Aizen = (() => {
 
   function drawWater(now) {
     ctx.save();
+    const overlap = 1 / Math.sqrt(ripples.length);
     for (const wave of ripples) {
-      const age = now - wave.at, ratio = wave.typing ? .86 : .91;
-      const corner = Math.hypot(Math.max(wave.x, innerWidth - wave.x),
-        Math.max(wave.y, innerHeight - wave.y) / ratio);
-      const extent = corner * 1.09 + 24;
+      const age = now - wave.at, { ratio } = wave;
       for (let ring = 0; ring < wave.rings; ring++) {
-        const progress = (age - ring * 74) / wave.travel;
+        const progress = (age - ring * wave.gap) / wave.travel;
         if (progress < 0 || progress >= 1) continue;
-        const radius = 4 + extent * progress ** .79;
-        const fade = 1 - clamp((progress - .74) / .26, 0, 1);
-        const opacity = fade ** .64 * (1 - progress * .39) * (1 - ring * .19) * (wave.gentle ? .73 : 1);
-        waterLine(wave, radius, ratio, age * .007 + ring);
-        ctx.globalAlpha = opacity * .44;
-        ctx.lineWidth = 6.2;
-        ctx.strokeStyle = '#7448ce';
+        const radius = 4 + wave.extent * progress ** .91;
+        const fade = 1 - clamp((progress - .80) / .20, 0, 1);
+        const opacity = fade ** .62 * (1 - progress * .34) * (1 - ring * .088) * (wave.gentle ? .79 : 1) * overlap;
+        waterLine(wave, radius, ratio, age * .0016 + ring * .34);
+        ctx.globalAlpha = opacity * .40;
+        ctx.lineWidth = 5.1;
+        ctx.strokeStyle = '#6444a9';
         ctx.stroke();
         const light = ctx.createLinearGradient(wave.x - radius, wave.y - radius * ratio,
           wave.x + radius, wave.y + radius * ratio);
@@ -139,7 +144,7 @@ const Aizen = (() => {
         light.addColorStop(.77, '#d8c4ff');
         light.addColorStop(1, '#9a72f599');
         ctx.globalAlpha = opacity * .88;
-        ctx.lineWidth = ring === 0 ? 2 : 1.35;
+        ctx.lineWidth = ring === 0 ? 1.7 : 1.25;
         ctx.strokeStyle = light;
         ctx.stroke();
       }
@@ -252,11 +257,39 @@ const Aizen = (() => {
     return {
       ...center, points, left, top, width, length, down, floor, vx, vy, flight, restAngle, restScale, spin,
       bounce: 2 * rebound / gravity, tilt: 2.3 + Math.random() * (gentle ? 1.9 : 5),
-      delay: distance / maxDistance * .17,
+      delay: distance / maxDistance * .12,
     };
   }
 
+  function makeImpactCracks(origin, width, height, gentle) {
+    const angle = Math.random() * tau;
+    const reach = clamp(Math.min(width, height) * .17, 32, 84);
+    function fissure(start, direction, length, delay, lineWidth) {
+      const dx = Math.cos(direction), dy = Math.sin(direction);
+      const points = [start];
+      for (const part of [.21, .43, .71, 1]) {
+        const offset = (Math.random() - .5) * length * .18;
+        points.push({ x: start.x + dx * length * part - dy * offset, y: start.y + dy * length * part + dx * offset });
+      }
+      return { points, delay, lineWidth };
+    }
+    const main = fissure(origin, angle, reach, 0, 1.35);
+    const reverse = fissure(origin, angle + Math.PI + .19, reach * .78, 0, 1.17);
+    const cracks = [
+      main, reverse,
+      fissure(origin, angle + 1.01, reach * .57, 16, .91),
+      fissure(origin, angle - .47, reach * .46, 23, .88),
+      fissure(main.points[2], angle - 1.12, reach * .36, 72, .78),
+    ];
+    if (!gentle) {
+      cracks.push(fissure(reverse.points[2], angle + 2.25, reach * .37, 67, .82),
+        fissure(origin, angle - 1.83, reach * .49, 31, .90));
+    }
+    return cracks;
+  }
+
   function makeGlass(origin) {
+    const at = performance.now();
     const width = innerWidth, height = innerHeight, gentle = reducedMotion.matches;
     const gravity = Math.max(1360, height * 3.62);
     const maxDistance = Math.hypot(Math.max(origin.x, width - origin.x), Math.max(origin.y, height - origin.y)) || 1;
@@ -265,7 +298,7 @@ const Aizen = (() => {
       .sort((a, b) => a.floor - b.floor);
     const fadeAt = Math.max(1110, ...shards.map(shard => (shard.delay + shard.flight + shard.bounce + .28) * 1000));
     return { origin, shards, gravity, gentle, reflection: reflectPane(width, height),
-      at: performance.now(), fadeAt, duration: fadeAt + 410 };
+      cracks: makeImpactCracks(origin, width, height, gentle), at, fadeAt, duration: crackHold + fadeAt + glassFade };
   }
 
   function shatter(target, event) {
@@ -347,21 +380,55 @@ const Aizen = (() => {
     ctx.restore();
   }
 
+  function impactLight(origin, radius, alpha) {
+    const glow = ctx.createRadialGradient(origin.x, origin.y, 1, origin.x, origin.y, radius);
+    glow.addColorStop(0, '#f8edff');
+    glow.addColorStop(.08, '#dfc0ffe8');
+    glow.addColorStop(.4, '#9c62ed5b');
+    glow.addColorStop(1, '#8156e800');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = glow;
+    ctx.fillRect(origin.x - radius, origin.y - radius, radius * 2, radius * 2);
+  }
+
+  function drawImpactCracks(age, opacity) {
+    const { origin, cracks, gentle } = glass;
+    if (age < 160) impactLight(origin, 19 + age * .058, (1 - age / 160) * (gentle ? .32 : .59) * opacity);
+    for (const { points, delay, lineWidth } of cracks) {
+      const growth = clamp((age - delay + 30) / 186, 0, 1) * (points.length - 1);
+      if (growth <= 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) {
+        const fraction = clamp(growth - i + 1, 0, 1);
+        if (!fraction) break;
+        const tip = blend(points[i - 1], points[i], fraction);
+        ctx.lineTo(tip.x, tip.y);
+      }
+      ctx.globalAlpha = opacity * .8;
+      ctx.strokeStyle = '#180b2b';
+      ctx.lineWidth = lineWidth + 1.9;
+      ctx.stroke();
+      ctx.globalAlpha = opacity * (gentle ? .82 : .95);
+      ctx.strokeStyle = '#e7d3ff';
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    }
+  }
+
   function drawGlass(now) {
-    const { origin, shards, at, fadeAt, duration, gentle } = glass;
-    const age = now - at;
-    const opacity = 1 - clamp((age - fadeAt) / (duration - fadeAt), 0, 1);
-    for (const shard of shards) drawShard(shard, age / 1000, opacity);
-    if (age < 215) {
-      const spread = 23 + age * .16;
-      const glow = ctx.createRadialGradient(origin.x, origin.y, 1, origin.x, origin.y, spread);
-      glow.addColorStop(0, '#f8edff');
-      glow.addColorStop(.08, '#dfc0ffe8');
-      glow.addColorStop(.38, '#9c62ed5b');
-      glow.addColorStop(1, '#8156e800');
-      ctx.globalAlpha = (1 - age / 215) * (gentle ? .52 : .87);
-      ctx.fillStyle = glow;
-      ctx.fillRect(origin.x - spread, origin.y - spread, spread * 2, spread * 2);
+    const { origin, shards, at, fadeAt, gentle } = glass;
+    const age = Math.max(0, now - at);
+    if (age < crackHold) {
+      drawImpactCracks(age, 1);
+      return;
+    }
+    const falling = age - crackHold;
+    if (falling < 95) drawImpactCracks(crackHold, 1 - falling / 95);
+    const opacity = 1 - clamp((falling - fadeAt) / glassFade, 0, 1);
+    for (const shard of shards) drawShard(shard, falling / 1000, opacity);
+    if (falling < 170) {
+      impactLight(origin, 25 + falling * .18, (1 - falling / 170) * (gentle ? .40 : .71));
     }
   }
 

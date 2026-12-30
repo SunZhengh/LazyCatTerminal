@@ -1,6 +1,7 @@
 'use strict';
 // English counterparts of the bundled release notes, keyed by stable release number.
 const releaseEnglish={
+'1.33':['Aizen local cracks and slower ripples','Disconnecting, reconnecting, or switching tabs first puts a crack at the point of impact. The pane breaks 500 ms later and falls to the bottom. Seven ripples spread slowly across the window.','Reduced motion keeps five ripples and both stages of the glass effect.'],
 '1.32':['Aizen full-window ripples and falling glass','Ripples expand from the point of interaction to the window corners. Reflective glass shards burst out from the point of impact, tumble, bounce, and settle briefly at the bottom of the window before fading.'],
 '1.31':['Sōsuke Aizen · Kyōka Suigetsu','Black, white, and violet frame a deep-purple terminal. In a live session, clicking or typing in Command, sending a command, and using button-bar buttons or shortcuts sends out ripples from the point of interaction.','Disconnecting, reconnecting, and switching tabs shatter the glass from the corresponding control. Reduced motion uses shorter ripples and fading cracks.'],
 '1.30':['Minazuki overflow along lower rims','A section of the lower edge wets and fills together. Blood gathers at fixed points to form hanging drops, which detach and fall independently.'],
