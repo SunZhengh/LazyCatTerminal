@@ -4,7 +4,7 @@ const Minazuki = (() => {
   const canvas = document.getElementById('minazukiBlood');
   const ctx = canvas.getContext('2d');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  // Positions run left to right on horizontal seams, and top to bottom on side seams.
+  // Positions and spans are fractions of the control's edge. Lower outlets are relative to their span.
   const profiles = [
     { selector: '#brandMark', origin: 'side', position: .26, edge: 'left', width: 4.7, period: 3650, delay: 0, fall: 22 },
     { selector: '#brandMark', origin: 'side', position: .68, edge: 'right', width: 2.5, period: 4820, delay: 420, fall: 14 },
@@ -12,32 +12,32 @@ const Minazuki = (() => {
     { selector: '#renewLink', origin: 'side', position: .69, edge: 'right', width: 1.9, period: 3900, delay: 560, fall: 16 },
     { selector: '#profilesBtn', origin: 'top', position: .34, faceDrift: -3.2, width: 2.9, period: 3520, delay: 300, fall: 13 },
     { selector: '#connect', origin: 'top', position: .68, faceDrift: 2.8, width: 3.3, period: 2920, delay: 120, fall: 17 },
-    { selector: '#connect', origin: 'bottom', position: .32, edge: 'left', width: 2.1, period: 3320, delay: 510, fall: 10 },
-    { selector: '#settings', origin: 'bottom', position: .58, edge: 'left', width: 2.3, period: 4350, delay: 690, fall: 9 },
+    { selector: '#connect', origin: 'bottom', span: [.11, .46], outlets: [.28, .77], width: 2.1, period: 3320, delay: 510, fall: 10 },
+    { selector: '#settings', origin: 'bottom', span: [.27, .78], outlets: [.69, .25], width: 2.3, period: 4350, delay: 690, fall: 9 },
     { selector: '#tabs .tab.active', origin: 'side', position: .49, edge: 'left', width: 3.1, period: 3120, delay: 80, fall: 8 },
-    { selector: '#tabs .tab:not(.active)', origin: 'bottom', position: .78, edge: 'right', width: 1.8, period: 4280, delay: 500, fall: 6 },
+    { selector: '#tabs .tab:not(.active)', origin: 'bottom', span: [.66, .87], outlets: [.58, .21], width: 1.8, period: 4280, delay: 500, fall: 6 },
     { selector: '#centerPane > main', origin: 'side', position: .09, edge: 'left', width: 4.2, period: 5450, delay: 150, fall: 14 },
     { selector: '#centerPane > main', origin: 'side', position: .33, edge: 'right', width: 3.1, period: 6240, delay: 440, fall: 11 },
     { selector: '#bars', origin: 'top', position: .81, edge: 'right', width: 1.8, period: 3860, delay: 450, fall: 8 },
     { selector: '#eol', origin: 'side', position: .57, edge: 'left', width: 2, period: 3080, delay: 350, fall: 10 },
     { selector: '#editBar', origin: 'side', position: .24, edge: 'right', width: 2.2, period: 3270, delay: 400, fall: 14 },
-    { selector: '#command .prompt', origin: 'bottom', position: .48, edge: 'left', width: 2.2, period: 3050, delay: 240, fall: 9 },
-    { selector: '#send', origin: 'bottom', position: .74, edge: 'right', width: 3.3, period: 2390, delay: 210, fall: 14 },
-    { selector: '#openLogs', origin: 'bottom', position: .21, edge: 'left', width: 1.8, period: 4040, delay: 600, fall: 7 },
+    { selector: '#command .prompt', origin: 'bottom', span: [.21, .69], outlets: [.43], width: 2.2, period: 3050, delay: 240, fall: 9 },
+    { selector: '#send', origin: 'bottom', span: [.51, .91], outlets: [.66, .24], width: 3.3, period: 2390, delay: 210, fall: 14 },
+    { selector: '#openLogs', origin: 'bottom', span: [.10, .37], outlets: [.31, .77], width: 1.8, period: 4040, delay: 600, fall: 7 },
   ];
   const shortcutOrigins = new Map([
     ['中断', { origin: 'side', position: .48, edge: 'left' }],
-    ['回车', { origin: 'bottom', position: .64, edge: 'right' }],
+    ['回车', { origin: 'bottom', span: [.49, .81], outlets: [.72, .23] }],
     ['Tab', { origin: 'top', position: .34, faceDrift: -2.4 }],
     ['当前位置', { origin: 'top', position: .74, faceDrift: 4.2 }],
     ['列目录', { origin: 'side', position: .56, edge: 'right' }],
-    ['当前时间', { origin: 'bottom', position: .46, edge: 'left' }],
+    ['当前时间', { origin: 'bottom', span: [.25, .68], outlets: [.42, .80] }],
   ]);
   const customShortcutOrigins = [
     { origin: 'top', position: .22, faceDrift: -2.7 },
-    { origin: 'bottom', position: .70, edge: 'right' },
+    { origin: 'bottom', span: [.53, .82], outlets: [.65, .24] },
     { origin: 'side', position: .45, edge: 'right' },
-    { origin: 'bottom', position: .30, edge: 'left' },
+    { origin: 'bottom', span: [.15, .46], outlets: [.34, .76] },
     { origin: 'top', position: .61, edge: 'right' },
     { origin: 'side', position: .61, edge: 'left' },
   ];
@@ -51,9 +51,10 @@ const Minazuki = (() => {
   function shortcutProfile(element, index) {
     const slot = index % customShortcutOrigins.length;
     const custom = customShortcutOrigins[slot];
-    const origin = shortcutOrigins.get(element.dataset.builtin) ?? {
-      ...custom, position: custom.position + .012 * (Math.floor(index / customShortcutOrigins.length) % 11),
-    };
+    const offset = .012 * (Math.floor(index / customShortcutOrigins.length) % 11);
+    const origin = shortcutOrigins.get(element.dataset.builtin) ?? (custom.span
+      ? { ...custom, span: custom.span.map(position => position + offset) }
+      : { ...custom, position: custom.position + offset });
     return {
       ...origin,
       width: 2 + (slot % 3) * .32, period: 2620 + slot * 169, delay: 190 + slot * 63, fall: 8 + slot % 4,
@@ -79,8 +80,6 @@ const Minazuki = (() => {
         [seamX + drift * .77, top + height * .77],
         [seamX + drift, bottom],
       ];
-    } else if (origin === 'bottom') {
-      coordinates = [[seamX, bottom], [(seamX + outlet) / 2, bottom + .25], [outlet, bottom]];
     } else {
       const sideY = origin === 'side'
         ? Math.min(bottom - bend - .8, Math.max(top + bend, top + height * position))
@@ -131,6 +130,17 @@ const Minazuki = (() => {
       const rect = element.getBoundingClientRect();
       const clip = scrollBounds.get(element.closest('#tabs, #buttons'));
       if (rect.width < 12 || rect.height < 12 || (clip && (rect.right <= clip.left || rect.left >= clip.right))) return null;
+      const stream = {
+        width: profile.width, fall: profile.fall, clip,
+        delay: profile.delay + (index % 4) * 117,
+        period: profile.period + (index % 5) * 153,
+      };
+      if (profile.origin === 'bottom') {
+        const [left, right] = profile.span.map(position => rect.left + 1 + (rect.width - 2) * position);
+        const fractions = right - left < 12 ? profile.outlets.slice(0, 1) : profile.outlets;
+        const outlets = fractions.map(fraction => left + (right - left) * fraction);
+        return { ...stream, lowerRim: { left, right, y: rect.bottom - .7, outlets } };
+      }
       const path = streamPath(rect, profile);
       const pool = profile.origin === 'top' ? {
         fillTime: 650 + profile.width * 95,
@@ -139,10 +149,8 @@ const Minazuki = (() => {
         skew: (profile.faceDrift ?? (profile.edge === 'left' ? -1 : 1)) < 0 ? -.19 : .19,
       } : null;
       return {
-        width: profile.width, fall: profile.fall, path, pool, clip,
+        ...stream, path, pool,
         face: profile.faceDrift !== undefined,
-        delay: profile.delay + (index % 4) * 117,
-        period: profile.period + (index % 5) * 153,
       };
     }
     const controls = profiles.flatMap(profile => Array.from(document.querySelectorAll(profile.selector),
@@ -271,6 +279,62 @@ const Minazuki = (() => {
     stroke('#e18b89', Math.max(.4, width * .15), alpha * .62);
   }
 
+  function drawLowerOverflow(stream, phase, width, reduced, returning) {
+    const { left, right, y, outlets } = stream.lowerRim;
+    const residue = .16, fullAt = .28;
+    const seed = returning ? residue : 0;
+    const charge = phase < fullAt
+      ? seed + (1 - seed) * phase / fullAt
+      : residue + (1 - residue) * (1 - (phase - fullAt) / (1 - fullAt)) ** 1.3;
+    if (charge < .018) return;
+
+    // The whole seam fills in place. Beads hang from fixed spots as liquid clears the lip.
+    const length = right - left;
+    const level = width * (.13 + charge * .73);
+    const depth = width * (.09 + charge * .39);
+    const alpha = Math.min(.96, .12 + charge * 2.25);
+    const liquid = ctx.createLinearGradient(0, y - level, 0, y + depth);
+    liquid.addColorStop(0, '#490b17');
+    liquid.addColorStop(.42, '#9d2840');
+    liquid.addColorStop(.70, '#721023');
+    liquid.addColorStop(1, '#300610');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = liquid;
+    ctx.beginPath();
+    ctx.moveTo(left, y + .08);
+    ctx.bezierCurveTo(left + length * .16, y - level * .92, left + length * .27, y - level * .6,
+      left + length * .49, y - level * .82);
+    ctx.bezierCurveTo(left + length * .71, y - level * 1.13, right - length * .12, y - level * .52, right, y + .06);
+    ctx.bezierCurveTo(right - length * .15, y + depth * .78, left + length * .62, y + depth * .60,
+      left + length * .43, y + depth * .92);
+    ctx.bezierCurveTo(left + length * .21, y + depth * .99, left + length * .09, y + depth * .32, left, y + .08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(left + length * .13, y - level * .37);
+    ctx.quadraticCurveTo(left + length * .29, y - level * .63, left + length * .43, y - level * .52);
+    ctx.moveTo(left + length * .56, y - level * .59);
+    ctx.quadraticCurveTo(left + length * .72, y - level * .88, left + length * .86, y - level * .35);
+    stroke('#e38a93', Math.max(.36, width * .15), alpha * .56);
+
+    outlets.forEach((x, index) => {
+      const age = phase - fullAt - index * .16;
+      if (age < 0) return;
+      const hang = index === 0 ? .30 : .25;
+      const beadWidth = width * (index === 0 ? 1.15 : .76);
+      if (age < hang) {
+        const growth = age / hang;
+        drop(x, y - .3, beadWidth * (.36 + .64 * Math.sqrt(growth)),
+          beadWidth * (.22 + 2.5 * growth ** .66), Math.min(.99, .53 + growth * .6));
+      } else if (age < hang + .23) {
+        const falling = (age - hang) / .23;
+        const fall = stream.fall * (reduced ? .42 : 1);
+        drop(x, y - .3 + fall * falling * falling, beadWidth * (1 - falling * .22),
+          beadWidth * (2.72 - .96 * Math.sqrt(falling)), Math.min(.99, (1 - falling) * 2.25));
+      }
+    });
+  }
+
   function drawRunoff(stream, phase, width, reduced) {
     const runoff = Math.min(phase / .62, 1);
     const bottom = stream.path[stream.path.length - 1];
@@ -316,7 +380,8 @@ const Minazuki = (() => {
       ctx.rect(stream.clip.left, stream.clip.top - rise, stream.clip.width, stream.clip.height + stream.fall + rise);
       ctx.clip();
     }
-    if (phase >= 0) drawRunoff(stream, phase, width, reduced);
+    if (stream.lowerRim) drawLowerOverflow(stream, phase, width, reduced, age >= period);
+    else if (phase >= 0) drawRunoff(stream, phase, width, reduced);
     if (stream.pool) drawRimPool(stream, width, cycleTime, phase, age >= period);
     if (stream.clip) ctx.restore();
     ctx.globalAlpha = 1;

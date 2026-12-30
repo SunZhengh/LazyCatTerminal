@@ -1,6 +1,7 @@
 'use strict';
 // English counterparts of the bundled release notes, keyed by stable release number.
 const releaseEnglish={
+'1.30':['Minazuki overflow along lower rims','A section of the lower edge wets and fills together. Blood gathers at fixed points to form hanging drops, which detach and fall independently.'],
 '1.29':['Minazuki pooling at upper edges','Blood first spreads along the upper edge of a control. Once enough has collected, it spills over the lip and runs down the face or frame, leaving a thin wet film at the top.'],
 '1.28':['Minazuki flow across control faces','Blood from the upper seams of Session Manager, New Connection, and some shortcuts runs down their faces and forms drops at the lower edge. The button bar dropdown has a rivulet along its frame.'],
 '1.27':['Minazuki anime frames and bleed origins','The Unohana portrait and terminal background use original footage stills from episode 10 of BLEACH: Thousand-Year Blood War.','Blood starts at different seams on each control, including the top of Session Manager, the left side of Disconnect, the lower right of Reconnect, and distinct positions along the lower edges of Settings and Send. Disconnecting the active tab clears the effect immediately.'],
