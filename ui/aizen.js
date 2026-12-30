@@ -4,8 +4,7 @@ const Aizen = (() => {
   const canvas = document.getElementById('aizenEffects');
   const ctx = canvas.getContext('2d');
   const commandInput = document.getElementById('cmd');
-  const commandBar = document.getElementById('command');
-  const buttonBar = document.getElementById('buttonbar');
+  const backdrop = new Image();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const tau = 2 * Math.PI;
   let enabled = false, live = false, frame = 0;
@@ -48,6 +47,7 @@ const Aizen = (() => {
       return;
     }
     enabled = true;
+    if (!backdrop.getAttribute('src')) backdrop.src = 'icons/aizen-background.jpg';
     live = connected;
     if (!live && ripples.length) {
       ripples = [];
@@ -59,11 +59,11 @@ const Aizen = (() => {
     if (!point) return;
     const at = performance.now(), gentle = reducedMotion.matches;
     const previous = ripples[ripples.length - 1];
-    if (typing && previous?.typing && at - previous.at < 42) return;
+    if (typing && previous?.typing && at - previous.at < 145) return;
+    const rings = gentle ? 2 : 3, travel = gentle ? 1010 : typing ? 920 : 1040;
     ripples.push({
-      ...point, at, typing,
-      duration: gentle ? 460 : 680,
-      extent: gentle ? (typing ? 45 : 64) : (typing ? 87 : 138),
+      ...point, at, typing, gentle, rings, travel,
+      duration: travel + (rings - 1) * 74,
     });
     if (ripples.length > 9) ripples.shift();
     queue();
@@ -101,9 +101,10 @@ const Aizen = (() => {
   }, true);
 
   function waterLine(wave, radius, ratio, phase) {
+    const steps = clamp(Math.ceil(radius * .14), 48, 112);
     ctx.beginPath();
-    for (let i = 0; i <= 48; i++) {
-      const angle = i / 48 * tau;
+    for (let i = 0; i <= steps; i++) {
+      const angle = i / steps * tau;
       const swell = 1 + .021 * Math.sin(angle * 3 + phase) + .013 * Math.sin(angle * 7 - phase);
       const x = wave.x + Math.cos(angle) * radius * swell;
       const y = wave.y + Math.sin(angle) * radius * ratio * swell;
@@ -113,34 +114,32 @@ const Aizen = (() => {
   }
 
   function drawWater(now) {
-    const top = Math.min(buttonBar.getBoundingClientRect().top, commandBar.getBoundingClientRect().top);
-    const bottom = commandBar.getBoundingClientRect().bottom;
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, top, innerWidth, bottom - top);
-    ctx.clip();
     for (const wave of ripples) {
-      const age = now - wave.at, ratio = wave.typing ? .52 : .62;
-      for (let ring = 0; ring < 3; ring++) {
-        const delay = ring * 62;
-        if (age < delay) continue;
-        const progress = clamp((age - delay) / (wave.duration - delay), 0, 1);
-        const radius = 4 + wave.extent * progress ** .73 * (1 - ring * .14);
-        const opacity = (1 - progress) ** 1.25 * (1 - ring * .21);
+      const age = now - wave.at, ratio = wave.typing ? .86 : .91;
+      const corner = Math.hypot(Math.max(wave.x, innerWidth - wave.x),
+        Math.max(wave.y, innerHeight - wave.y) / ratio);
+      const extent = corner * 1.09 + 24;
+      for (let ring = 0; ring < wave.rings; ring++) {
+        const progress = (age - ring * 74) / wave.travel;
+        if (progress < 0 || progress >= 1) continue;
+        const radius = 4 + extent * progress ** .79;
+        const fade = 1 - clamp((progress - .74) / .26, 0, 1);
+        const opacity = fade ** .64 * (1 - progress * .39) * (1 - ring * .19) * (wave.gentle ? .73 : 1);
         waterLine(wave, radius, ratio, age * .007 + ring);
-        ctx.globalAlpha = opacity * .55;
-        ctx.lineWidth = 3.4;
-        ctx.strokeStyle = '#7955e8';
+        ctx.globalAlpha = opacity * .44;
+        ctx.lineWidth = 6.2;
+        ctx.strokeStyle = '#7448ce';
         ctx.stroke();
         const light = ctx.createLinearGradient(wave.x - radius, wave.y - radius * ratio,
           wave.x + radius, wave.y + radius * ratio);
-        light.addColorStop(0, '#b791ff30');
+        light.addColorStop(0, '#b791ff9c');
         light.addColorStop(.24, '#f1e8ff');
         light.addColorStop(.54, '#ab86f984');
         light.addColorStop(.77, '#d8c4ff');
-        light.addColorStop(1, '#9a72f530');
+        light.addColorStop(1, '#9a72f599');
         ctx.globalAlpha = opacity * .88;
-        ctx.lineWidth = ring === 0 ? 1.45 : 1;
+        ctx.lineWidth = ring === 0 ? 2 : 1.35;
         ctx.strokeStyle = light;
         ctx.stroke();
       }
@@ -148,82 +147,125 @@ const Aizen = (() => {
     ctx.restore();
   }
 
-  function rayEdge(origin, dx, dy) {
-    const x = dx < 0 ? (-16 - origin.x) / dx : (innerWidth + 16 - origin.x) / dx;
-    const y = dy < 0 ? (-16 - origin.y) / dy : (innerHeight + 16 - origin.y) / dy;
-    return Math.min(x, y);
+  function cutCell(polygon, seed, neighbor) {
+    if (!polygon.length) return polygon;
+    const dx = neighbor.x - seed.x, dy = neighbor.y - seed.y;
+    const limit = (dx * dx + dy * dy) / 2;
+    const distance = point => (point.x - seed.x) * dx + (point.y - seed.y) * dy - limit;
+    const clipped = [];
+    let previous = polygon[polygon.length - 1];
+    let before = distance(previous);
+    for (const point of polygon) {
+      const after = distance(point);
+      if ((before <= 0) !== (after <= 0)) {
+        clipped.push(blend(previous, point, before / (before - after)));
+      }
+      if (after <= 0) clipped.push(point);
+      previous = point;
+      before = after;
+    }
+    return clipped;
   }
 
-  function rayAt(ray, distance) {
-    for (let i = 1; i < ray.points.length; i++) {
-      const next = ray.points[i];
-      if (distance <= next.distance) {
-        const previous = ray.points[i - 1];
-        return blend(previous, next, (distance - previous.distance) / (next.distance - previous.distance));
+  function splitPane(origin, width, height, gentle) {
+    const across = clamp(Math.round(width / (gentle ? 158 : 122)), 4, 8);
+    const down = clamp(Math.round(height / (gentle ? 150 : 110)), 3, 6);
+    const seeds = [origin];
+    for (let row = 0; row < down; row++) {
+      for (let col = 0; col < across; col++) {
+        seeds.push({
+          x: (col + .15 + Math.random() * .7) * width / across,
+          y: (row + .15 + Math.random() * .7) * height / down,
+        });
       }
     }
-    return ray.points[ray.points.length - 1];
+    // Fragment sizes are smaller near the strike on the same sheet of glass.
+    const rotation = Math.random() * tau;
+    const radii = gentle ? [18, 48] : [10, 24, 48, 82];
+    radii.forEach((radius, ring) => {
+      const count = 4 + ring;
+      for (let i = 0; i < count; i++) {
+        const angle = rotation + (i + ring * .36 + Math.random() * .4) * tau / count;
+        const distance = radius * (.78 + Math.random() * .45);
+        const point = { x: origin.x + Math.cos(angle) * distance, y: origin.y + Math.sin(angle) * distance };
+        if (point.x > 0 && point.x < width && point.y > 0 && point.y < height &&
+            seeds.every(seed => Math.hypot(seed.x - point.x, seed.y - point.y) > 3)) seeds.push(point);
+      }
+    });
+    const corners = [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
+    return seeds.flatMap((seed, index) => {
+      let cell = corners;
+      for (const neighbor of seeds) {
+        if (seed !== neighbor) cell = cutCell(cell, seed, neighbor);
+      }
+      if (cell.length < 3) return [];
+      if (!gentle && cell.length >= 5 && index % 3 === 1) {
+        const cut = Math.floor(cell.length / 2);
+        return [cell.slice(0, cut + 1), [cell[0], ...cell.slice(cut)]];
+      }
+      return [cell];
+    });
   }
 
-  function crack(points, delay, width) {
-    let length = 0;
-    const ends = points.map((point, index) => {
-      if (index) length += Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y);
-      return length;
-    });
-    return { points, ends, length, delay, width };
+  function reflectPane(width, height) {
+    const texture = document.createElement('canvas');
+    texture.width = width;
+    texture.height = height;
+    const reflection = texture.getContext('2d');
+    const light = reflection.createLinearGradient(0, height, width * .68, 0);
+    light.addColorStop(0, '#4e2a7870');
+    light.addColorStop(.31, '#af80f143');
+    light.addColorStop(.51, '#ead7ff81');
+    light.addColorStop(.60, '#3520509a');
+    light.addColorStop(1, '#b18af043');
+    reflection.fillStyle = light;
+    reflection.fillRect(0, 0, width, height);
+    if (backdrop.complete && backdrop.naturalWidth) {
+      const bounds = document.querySelector('main').getBoundingClientRect();
+      const span = Math.min(bounds.width * .78, bounds.height * 16 / 9);
+      if (span > 0 && bounds.height > 0) {
+        reflection.globalAlpha = .5;
+        reflection.drawImage(backdrop, bounds.right - span, bounds.top, span, bounds.height);
+      }
+    }
+    return texture;
+  }
+
+  function prepareShard(polygon, origin, height, gravity, gentle, maxDistance) {
+    const center = polygon.reduce((p, point) => ({ x: p.x + point.x / polygon.length, y: p.y + point.y / polygon.length }),
+      { x: 0, y: 0 });
+    const points = polygon.map(point => ({ x: point.x - center.x, y: point.y - center.y }));
+    const dx = center.x - origin.x, dy = center.y - origin.y;
+    const distance = Math.hypot(dx, dy);
+    const direction = distance >= 2 ? { x: dx / distance, y: dy / distance } : { x: .6, y: -.8 };
+    const speed = (gentle ? .48 : 1) * (110 + Math.random() * 132);
+    const vx = direction.x * speed + (Math.random() - .5) * (gentle ? 29 : 72);
+    const vy = direction.y * speed * .82 - (gentle ? 56 : 102) + (Math.random() - .5) * 76;
+    const restAngle = (Math.random() - .5) * .83, restScale = .20 + Math.random() * .18;
+    const down = Math.max(...points.map(p => (p.x * Math.sin(restAngle) + p.y * Math.cos(restAngle)) * restScale));
+    const floor = Math.max(center.y, height - 5 - down - Math.random() * 17);
+    const flight = (-vy + Math.sqrt(vy * vy + 2 * gravity * (floor - center.y))) / gravity;
+    const rebound = clamp((vy + gravity * flight) * (gentle ? .105 : .19), 0, gentle ? 73 : 148);
+    const left = Math.min(...polygon.map(p => p.x)), top = Math.min(...polygon.map(p => p.y));
+    const width = Math.max(...polygon.map(p => p.x)) - left, length = Math.max(...polygon.map(p => p.y)) - top;
+    const spin = (Math.random() < .5 ? -1 : 1) * (1.5 + Math.random() * (gentle ? 1.6 : 4.7));
+    return {
+      ...center, points, left, top, width, length, down, floor, vx, vy, flight, restAngle, restScale, spin,
+      bounce: 2 * rebound / gravity, tilt: 2.3 + Math.random() * (gentle ? 1.9 : 5),
+      delay: distance / maxDistance * .17,
+    };
   }
 
   function makeGlass(origin) {
-    const rotation = Math.random() * tau;
-    const rays = Array.from({ length: 16 }, (_, index) => {
-      const angle = rotation + (index + (Math.random() - .5) * .53) * tau / 16;
-      const dx = Math.cos(angle), dy = Math.sin(angle);
-      const reach = rayEdge(origin, dx, dy) * (index % 3 === 0 ? 1.1 : .55 + Math.random() * .43);
-      const points = [{ ...origin, distance: 0 }];
-      for (const part of [.07, .16, .30, .48, .70, 1]) {
-        const distance = reach * part;
-        const bend = Math.min(12, distance * .13) * (Math.random() * 2 - 1);
-        points.push({ x: origin.x + dx * distance - dy * bend, y: origin.y + dy * distance + dx * bend, distance });
-      }
-      return { points, reach, angle };
-    });
-    const lines = rays.map((ray, index) => crack(ray.points, (index % 4) * .021, index % 3 === 0 ? 1.35 : .95));
-    const shards = [];
-    let previous = rays.map(() => origin);
-    for (const [band, radius] of [19, 44, 86, 151, 246].entries()) {
-      const ring = rays.map(ray => {
-        const distance = radius * (.75 + Math.random() * .47);
-        return distance < ray.reach ? rayAt(ray, distance) : null;
-      });
-      for (let i = 0; i < ring.length; i++) {
-        const j = (i + 1) % ring.length, a = ring[i], b = ring[j];
-        if (!a || !b || (band >= 2 && Math.random() < .21)) continue;
-        const joint = blend(blend(a, b, .42 + Math.random() * .18), origin, .05 + Math.random() * .13);
-        lines.push(crack([a, joint, b], .10 + band * .13, band < 2 ? 1.02 : .77));
-        if (band > 0 && previous[i] && previous[j] && (i + band) % 2 === 0) {
-          const points = [previous[i], a, joint, b, previous[j]];
-          const center = blend(blend(a, b, .5), blend(previous[i], previous[j], .5), .44);
-          const r = Math.hypot(center.x - origin.x, center.y - origin.y) || 1;
-          shards.push({
-            points, center, dx: (center.x - origin.x) / r, dy: (center.y - origin.y) / r,
-            tilt: (Math.random() - .5) * .13, delay: .12 + band * .059,
-          });
-        }
-      }
-      previous = ring;
-    }
-    for (const [i, ray] of rays.entries()) {
-      if (i % 2 || ray.reach < 58) continue;
-      const start = rayAt(ray, ray.reach * (.32 + Math.random() * .29));
-      const angle = ray.angle + (i % 4 === 0 ? .67 : -.73);
-      const length = Math.min(150, ray.reach * (.15 + Math.random() * .23));
-      const kink = { x: start.x + Math.cos(angle) * length * .47, y: start.y + Math.sin(angle) * length * .47 };
-      const tip = { x: kink.x + Math.cos(angle + .21) * length * .53, y: kink.y + Math.sin(angle + .21) * length * .53 };
-      lines.push(crack([start, kink, tip], .37, .74));
-    }
-    const gentle = reducedMotion.matches;
-    return { origin, lines, shards, at: performance.now(), duration: gentle ? 550 : 900, gentle };
+    const width = innerWidth, height = innerHeight, gentle = reducedMotion.matches;
+    const gravity = Math.max(1360, height * 3.62);
+    const maxDistance = Math.hypot(Math.max(origin.x, width - origin.x), Math.max(origin.y, height - origin.y)) || 1;
+    const shards = splitPane(origin, width, height, gentle)
+      .map(polygon => prepareShard(polygon, origin, height, gravity, gentle, maxDistance))
+      .sort((a, b) => a.floor - b.floor);
+    const fadeAt = Math.max(1110, ...shards.map(shard => (shard.delay + shard.flight + shard.bounce + .28) * 1000));
+    return { origin, shards, gravity, gentle, reflection: reflectPane(width, height),
+      at: performance.now(), fadeAt, duration: fadeAt + 410 };
   }
 
   function shatter(target, event) {
@@ -235,75 +277,91 @@ const Aizen = (() => {
     queue();
   }
 
-  function drawShard(shard, progress, opacity) {
-    const t = clamp((progress - shard.delay) / .72, 0, 1);
-    if (!t) return;
-    ctx.save();
-    ctx.translate(shard.center.x + shard.dx * t * 21, shard.center.y + shard.dy * t * 21 + t * t * 31);
-    ctx.rotate(shard.tilt * t);
-    ctx.beginPath();
-    for (const [i, point] of shard.points.entries()) {
-      const x = point.x - shard.center.x, y = point.y - shard.center.y;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  function drawShard(shard, elapsed, opacity) {
+    const age = elapsed - shard.delay;
+    if (age < 0 || shard.width < 1 || shard.length < 1) return;
+    const { gravity, reflection, gentle } = glass;
+    const airtime = Math.min(age, shard.flight), settledFor = Math.max(0, age - shard.flight);
+    const bounce = Math.min(settledFor, shard.bounce);
+    const settling = clamp(settledFor / (shard.bounce + .18), 0, 1);
+    const smooth = settling * (2 - settling);
+    const angleInAir = shard.spin * airtime;
+    const restAngle = shard.restAngle + Math.round((angleInAir - shard.restAngle) / tau) * tau;
+    const angle = mix(angleInAir, restAngle, smooth);
+    const squeeze = mix(.46 + .54 * Math.abs(Math.cos(shard.tilt * airtime)), shard.restScale, smooth);
+    const slide = .16 * (1 - Math.exp(-settledFor * 4));
+    const x = shard.x + shard.vx * (airtime + slide);
+    const y = settledFor > 0
+      ? shard.floor - .5 * gravity * bounce * (shard.bounce - bounce)
+      : shard.y + shard.vy * airtime + .5 * gravity * airtime * airtime;
+    const alpha = opacity * Math.min(1, .3 + age * 35) * (gentle ? .78 : 1);
+
+    if (settling > .2) {
+      ctx.beginPath();
+      ctx.ellipse(x, shard.floor + shard.down + 2, Math.max(1, shard.width * .41), 2.4, 0, 0, tau);
+      ctx.globalAlpha = alpha * settling * .54;
+      ctx.fillStyle = '#0e0618';
+      ctx.fill();
     }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, squeeze);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    shard.points.forEach((point, index) => {
+      if (index === 0) ctx.moveTo(point.x, point.y); else ctx.lineTo(point.x, point.y);
+    });
     ctx.closePath();
-    const sheen = ctx.createLinearGradient(-42, -50, 52, 59);
-    sheen.addColorStop(0, '#f1e7ff72');
-    sheen.addColorStop(.40, '#c9a2ff29');
-    sheen.addColorStop(.72, '#4527790c');
-    sheen.addColorStop(1, '#a183e539');
-    ctx.globalAlpha = opacity * Math.min(1, t * 5);
+    ctx.globalAlpha = alpha * .78;
+    ctx.strokeStyle = '#21102ea0';
+    ctx.lineWidth = 2.45;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.clip();
+    ctx.globalAlpha = alpha * .96;
+    ctx.drawImage(reflection, shard.left, shard.top, shard.width, shard.length,
+      shard.left - shard.x, shard.top - shard.y, shard.width, shard.length);
+    const sheen = ctx.createLinearGradient(-shard.width * .46, -shard.length * .52, shard.width * .39, shard.length * .49);
+    sheen.addColorStop(0, '#fbf2ffd1');
+    sheen.addColorStop(.24, '#d4b4ff62');
+    sheen.addColorStop(.53, '#2d164c4d');
+    sheen.addColorStop(.82, '#a777eb30');
+    sheen.addColorStop(1, '#fbebff95');
+    ctx.globalAlpha = alpha * (.74 + .26 * Math.abs(Math.cos(angle * 2)));
     ctx.fillStyle = sheen;
     ctx.fill();
-    ctx.strokeStyle = '#e0c7ff9b';
-    ctx.lineWidth = .84;
+    ctx.restore();
+
+    ctx.globalAlpha = alpha * (.91 - settling * .17);
+    ctx.strokeStyle = '#e8d4ffbd';
+    ctx.lineWidth = 1.24;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(shard.points[0].x, shard.points[0].y);
+    ctx.lineTo(shard.points[1].x, shard.points[1].y);
+    ctx.globalAlpha = alpha * (.52 + .29 * Math.abs(Math.sin(angle + .8)));
+    ctx.strokeStyle = '#faf0ffdc';
+    ctx.lineWidth = 1.7;
     ctx.stroke();
     ctx.restore();
   }
 
   function drawGlass(now) {
-    const { origin, lines, shards, at, duration, gentle } = glass;
-    const age = now - at, progress = age / duration;
-    const reveal = clamp(age / (gentle ? 175 : 245), 0, 1);
-    const opacity = 1 - clamp((progress - .31) / .69, 0, 1);
-    if (!gentle) {
-      for (const shard of shards) drawShard(shard, progress, opacity);
-    }
-    if (age < 235) {
-      const spread = 34 + reveal * 39;
+    const { origin, shards, at, fadeAt, duration, gentle } = glass;
+    const age = now - at;
+    const opacity = 1 - clamp((age - fadeAt) / (duration - fadeAt), 0, 1);
+    for (const shard of shards) drawShard(shard, age / 1000, opacity);
+    if (age < 215) {
+      const spread = 23 + age * .16;
       const glow = ctx.createRadialGradient(origin.x, origin.y, 1, origin.x, origin.y, spread);
-      glow.addColorStop(0, '#f5e9ffe5');
-      glow.addColorStop(.09, '#dac0ffad');
-      glow.addColorStop(.43, '#9c62ed52');
+      glow.addColorStop(0, '#f8edff');
+      glow.addColorStop(.08, '#dfc0ffe8');
+      glow.addColorStop(.38, '#9c62ed5b');
       glow.addColorStop(1, '#8156e800');
-      ctx.globalAlpha = (1 - age / 235) * (gentle ? .35 : .75);
+      ctx.globalAlpha = (1 - age / 215) * (gentle ? .52 : .87);
       ctx.fillStyle = glow;
       ctx.fillRect(origin.x - spread, origin.y - spread, spread * 2, spread * 2);
-    }
-    for (const line of lines) {
-      if (reveal <= line.delay) continue;
-      const length = line.length * (reveal - line.delay) / (1 - line.delay);
-      ctx.beginPath();
-      ctx.moveTo(line.points[0].x, line.points[0].y);
-      for (let i = 1; i < line.points.length; i++) {
-        const point = line.points[i];
-        if (line.ends[i] <= length) {
-          ctx.lineTo(point.x, point.y);
-        } else {
-          const t = (length - line.ends[i - 1]) / (line.ends[i] - line.ends[i - 1]);
-          const tip = blend(line.points[i - 1], point, t);
-          ctx.lineTo(tip.x, tip.y);
-          break;
-        }
-      }
-      ctx.globalAlpha = opacity * .72;
-      ctx.strokeStyle = '#120b218a';
-      ctx.lineWidth = line.width + 2;
-      ctx.stroke();
-      ctx.globalAlpha = opacity * (gentle ? .67 : .92);
-      ctx.strokeStyle = line.width > 1.2 ? '#f1e4ff' : '#d4b5fb';
-      ctx.lineWidth = line.width;
-      ctx.stroke();
     }
   }
 
@@ -331,6 +389,7 @@ const Aizen = (() => {
   }
 
   document.addEventListener('visibilitychange', () => { if (document.hidden && enabled) stop(); });
+  window.addEventListener('resize', () => { if (frame) stop(); });
 
   return { sync, ripple, inputRipple, shatter };
 })();
