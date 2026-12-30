@@ -15,6 +15,7 @@ const themes={
  calibarn:['异灵高达','珍珠白装甲 · 星空与虹彩','mobile-suit',1,'#f7fbfc','#eaf1f4','#a8bbc5','#263949','#496273','#325876','#080e1d','#ebf3ff'],
  god:['神高达','超级模式 · 日轮','mobile-suit',1,'#fff9ed','#f2e9d9','#cbb499','#28384c','#56586b','#b62f3a','#fffcf6','#29374e'],
  minazuki:['卯之花烈 · 卍解「皆尽」','死神 BLEACH · 黑白血红','minazuki',0,'#100d10','#1c1619','#59404a','#f8f2ee','#c9b9be','#ed7c90','#100d10','#f8f2ee'],
+ aizen:['蓝染惣右介 · 镜花水月','死神 BLEACH · 紫色水纹与碎镜','aizen',0,'#13101b','#1e152c','#553b73','#f6f0ff','#bcb0d3','#c6a3ff','#1c1132','#f5efff'],
  classic:['经典外观','原版黑底 · 传统布局','classic',0,'#111315','#181b1e','#303438','#eff2f3','#a5acb0','#9ee5bc','#000000','#f4f4f4']};
 let themeShown=null;const themeKey=k=>Object.hasOwn(themes,k)?k:'classic';
 function terminalPalette() {
@@ -46,12 +47,18 @@ function terminalPalette() {
       selectionBackground: '#78213b', selectionInactiveBackground: '#4c2331',
       selectionForeground: foreground, red: '#f47589', brightRed: '#ffa0ae',
     });
+  } else if (key === 'aizen') {
+    Object.assign(palette, {
+      background: background + '00', cursor: '#dfc8ff',
+      selectionBackground: '#6a4a9a', selectionInactiveBackground: '#483462',
+      selectionForeground: foreground, magenta: '#d6a5ff', brightMagenta: '#ead2ff',
+    });
   }
   return palette;
 }
 
 function terminalThemeOptions() {
-  const translucent = themeShown === 'gundam00' || MobileSuitThemes.has(themeShown) || themeShown === 'minazuki';
+  const translucent = ['gundam00','minazuki','aizen'].includes(themeShown) || MobileSuitThemes.has(themeShown);
   return {
     allowTransparency: translucent,
     // Shells can use the same ANSI color for foreground and background.
@@ -152,7 +159,9 @@ function themeFields(s) {
 }
 
 function updateThemeInfo(s) {
-  Minazuki.setLive(themeShown === 'minazuki' && s?.state === 'live' && !s.changing);
+  const live = s?.state === 'live' && !s.changing;
+  Minazuki.setLive(themeShown === 'minazuki' && live);
+  Aizen.sync(themeShown === 'aizen', live);
   const gundam = themeShown === 'gundam00' || MobileSuitThemes.has(themeShown);
   if (!gundam && $('toolRail').hidden && $('paramStrip').hidden) return;
   const fields = themeFields(s);

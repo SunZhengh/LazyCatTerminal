@@ -131,6 +131,8 @@ PowerShell 标签操作|PowerShell tab actions
 00 高达|00 Gundam
 卯之花烈 · 卍解「皆尽」|Retsu Unohana · Bankai Minazuki
 死神 BLEACH · 黑白血红|BLEACH · Black, white & blood red
+蓝染惣右介 · 镜花水月|Sōsuke Aizen · Kyōka Suigetsu
+死神 BLEACH · 紫色水纹与碎镜|BLEACH · Violet ripples & shattered glass
 白蓝装甲 · 双 GN 炉|White and blue armor · Twin GN Drives
 显示 GN 回路背景|Show GN circuit background
 突击自由高达|Strike Freedom Gundam

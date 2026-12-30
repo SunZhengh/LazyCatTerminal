@@ -55,15 +55,17 @@ function takeLiveTabMenuTarget() {
   return session && sessions.get(session.id) === session && session.state === 'live' ? session : null;
 }
 
-function rttAction(reset) {
+function rttAction(reset, event) {
+  const bounds = event?.currentTarget?.getBoundingClientRect();
   const session = takeLiveTabMenuTarget();
   if (!session || session.c.kind !== 'rtt' || (reset && session.c.mode !== 'probe')) return;
+  Aizen.shatter(bounds || session.tab, event);
   post(reset ? 'resetRtt' : 'reconnectRtt', {id: session.id});
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  $('rttReset').onclick = () => rttAction(true);
-  $('rttReconnect').onclick = () => rttAction(false);
+  $('rttReset').onclick = event => rttAction(true, event);
+  $('rttReconnect').onclick = event => rttAction(false, event);
   $('psOpenDirectory').onclick = () => {
     const session = takeLiveTabMenuTarget();
     if (session?.c.kind === 'ps') post('browsePowerShellDirectory', {id: session.id});

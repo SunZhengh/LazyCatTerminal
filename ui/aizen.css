@@ -1,0 +1,187 @@
+body[data-theme="aizen"][data-layout] {
+  --surface: #231835;
+  --wash: #35234e;
+  --porcelain-ink: #231439;
+
+  & > header {
+    height: 59px;
+    flex: none;
+    gap: 9px;
+    padding: 6px 17px;
+    background:
+      radial-gradient(ellipse at 11% 170%, #362058, transparent 65%),
+      linear-gradient(103deg, #100d18, #15101e 65%, #110e1b);
+    border-bottom: 1px solid #634993;
+    box-shadow: inset 0 -3px #251637;
+  }
+
+  & #brandMark {
+    flex: none;
+    width: 49px;
+    height: 46px;
+    border: 1px solid #b094e0;
+    border-radius: 4px;
+    background: #221536 url(icons/aizen.png) center 53% / cover no-repeat;
+    color: transparent;
+    box-shadow: 0 0 13px #6435a977;
+  }
+
+  & .brand {
+    min-width: 0;
+    color: #f8f3ff;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  & header :is(#profilesBtn, #settings, #tabTransport button) {
+    color: var(--porcelain-ink);
+    background: linear-gradient(139deg, #f9f5ff, #dfd2f0);
+    border-color: #a891c6;
+  }
+
+  & header :is(#profilesBtn, #settings, #tabTransport button):hover:enabled {
+    background: #fffaff;
+    border-color: #c5a6ff;
+  }
+
+  & :is(#connect, #emptyConnect, #send) {
+    background: linear-gradient(126deg, #d8c0ff, #a987eb);
+    color: #1c1031;
+    border-color: #dbbfff;
+  }
+
+  & :is(#connect, #emptyConnect, #send):hover:enabled {
+    background: #e2caff;
+  }
+
+  & #tabs {
+    padding: 4px 13px 0;
+    gap: 4px;
+    background: #181023;
+    border-bottom-color: #6745a0;
+  }
+
+  & #tabs:not(:empty) { min-height: 39px; }
+  & #tabs:empty { padding: 0; }
+
+  & .tab {
+    border: 1px solid #493365;
+    border-bottom: 2px solid transparent;
+    border-radius: 4px 4px 0 0;
+    background: #271938;
+  }
+
+  & .tab.active {
+    background: linear-gradient(122deg, #f4eeff, #d6c2f7);
+    color: var(--porcelain-ink);
+    border-color: #d4bafc;
+    border-bottom-color: #8b5aca;
+  }
+
+  & .tab.active button { color: #533471; }
+  & .dot.live { background: #bc93fc; box-shadow: 0 0 6px #a773f172; }
+  & .tab.active .dot.live { background: #713eb6; }
+
+  & main {
+    overflow: clip;
+    background:
+      radial-gradient(ellipse at 88% 96%, #382058, transparent 69%),
+      linear-gradient(128deg, #1c1132, #21143c 66%, #170d2d);
+    box-shadow: inset 1px 0 #735094, inset -1px 0 #735094;
+  }
+
+  & main::before {
+    content: '';
+    position: absolute;
+    inset: 0 1px auto auto;
+    height: 100%;
+    max-width: 78%;
+    aspect-ratio: 16 / 9;
+    background: url(icons/aizen-background.jpg) center 45% / cover no-repeat;
+    mask-image: linear-gradient(90deg, transparent, #000 64%);
+    opacity: .41;
+    pointer-events: none;
+  }
+
+  & .xterm :is(.xterm-viewport, .xterm-scrollable-element) {
+    background-color: transparent !important;
+  }
+
+  & #buttonbar,
+  & #command {
+    gap: 8px;
+    padding-inline: 14px;
+    background: linear-gradient(101deg, #1e142c, #2c1c43 70%, #1a1229);
+    border-top-color: #563976;
+  }
+
+  & #buttons button { background: #2e2044; }
+  & #buttons button:hover { background: #483060; }
+  & #buttonbar kbd { color: #dfc6ff; }
+
+  & #command .prompt {
+    color: #dcbaff;
+    text-shadow: 0 0 8px #a468fdb0;
+  }
+
+  & #cmd {
+    padding: 5px 7px;
+    border: 1px solid #493263;
+    background: #160f24;
+  }
+
+  & #cmd:focus {
+    border-color: #a57ade;
+    box-shadow: inset 0 0 8px #8152ca45;
+  }
+
+  & #cmd::placeholder { color: #ad9fc2; }
+  & footer { background: #181121; border-top-color: #493367; }
+  & footer :is(#state, #openLogs, #geometry) { white-space: nowrap; flex: none; }
+
+  @media (max-width: 760px) {
+    & > header { padding-inline: 8px; gap: 6px; }
+    & .brand { font-size: 16px; }
+    & header > button { font-size: 12px; }
+    & #buttonbar .tag { display: none; }
+  }
+
+  @media (max-width: 590px) {
+    & header > :is(#profilesBtn, #connect, #settings) {
+      min-width: 34px;
+      padding-inline: 6px;
+      font-size: 0;
+    }
+
+    & #profilesBtn::before { content: '▤'; font-size: 17px; }
+    & #connect b { font-size: 17px; }
+    & #settings::before { content: '⚙'; font-size: 17px; }
+    & #command .tag { display: none; }
+    & main::before { opacity: .30; }
+  }
+
+  @media (max-height: 410px) {
+    & > header { height: 50px; padding-block: 4px; }
+    & #brandMark { width: 38px; height: 38px; }
+    & #buttonbar, & #command { padding-block: 4px; }
+  }
+}
+
+.themeMini[data-kind="aizen"] {
+  background: linear-gradient(120deg, var(--mini-canvas), #412b69);
+}
+
+.themeMini[data-kind="aizen"] .miniNav {
+  background: #e6dbf9;
+  border-bottom-color: #9f6de5;
+}
+
+#aizenEffects {
+  position: fixed;
+  z-index: 6;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

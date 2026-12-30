@@ -9,11 +9,12 @@ namespace BenchTerm {
 // Add each release at the head of this offline catalog. The first entry, Windows file metadata,
 // diagnostic logs and Settings share the same current version.
 internal static class ReleaseHistory {
- internal const string Current="1.30";
+ internal const string Current="1.31";
  static object Entry(string version,string title,params string[][] notes){return new{version=version,title=title,notes=notes};}
  static string[] Note(string type,string text){return new[]{type,text};}
  internal static readonly object[] Entries={
-  Entry(Current,"「皆尽」下沿溢流",Note("变更","下沿的一段接缝同时出血，先形成逐渐变厚的血膜，再在接缝内相隔的位置聚成悬滴。血珠蓄满后各自脱落，顺着重力向下滴。")),
+  Entry(Current,"蓝染惣右介 · 镜花水月",Note("新增","黑白紫配色和深紫终端背景。已连接时，在 Command 按下、输入或发送，以及按下按钮栏的按钮或快捷键，会从操作位置扩散水波纹。"),Note("使用","断开、重新连接或切换标签时，玻璃从对应按钮或标签的位置碎裂。开启系统的「减少动态效果」时，水纹较短，裂纹淡出。")),
+  Entry("1.30","「皆尽」下沿溢流",Note("变更","下沿的一段接缝同时出血，先形成逐渐变厚的血膜，再在接缝内相隔的位置聚成悬滴。血珠蓄满后各自脱落，顺着重力向下滴。")),
   Entry("1.29","「皆尽」上沿蓄血",Note("变更","血液从控件上沿渗出后，先沿边缘横向铺开并汇聚。血珠积到一定大小才溢过上沿，顺着控件正面或边框往下流。上沿留有一层薄血膜。")),
   Entry("1.28","「皆尽」控件正面血流",Note("变更","会话管理器、新建连接和部分快捷按钮的上沿血流沿控件正面下淌，到下沿蓄成血滴。按钮栏下拉框的上沿血流仍沿边框下滑。")),
   Entry("1.27","「皆尽」原版画面与渗血位置",Note("变更","卯之花烈头像和终端背景改用《BLEACH 千年血战篇》第 10 话原版动画画面。"),Note("使用","各控件的渗血位置独立设置。会话管理器从上沿渗出，断开从左侧渗出，重连从右侧偏下渗出，设置和发送从不同的底缝位置蓄血。当前标签断开时立即清除血流和血滴。")),
