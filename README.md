@@ -24,6 +24,8 @@ LazyCatTerminal 是面向嵌入式固件开发和板级调试的便携式 Window
 .\LazyCatTerminal.exe
 ```
 
+构建产物是单文件 `LazyCatTerminal.exe`。首次启动时，程序会把内置的界面、DLL 和运行配置展开到当前用户的本地缓存。
+
 启动后点击「新建连接」，或从「会话管理器」打开已保存的连接。连接参数和操作步骤见[使用说明](./使用说明.md)。
 
 ## English
@@ -47,5 +49,7 @@ The app requires Windows 11 x64, .NET Framework 4.8 or later, and Microsoft Edge
 .\build.ps1
 .\LazyCatTerminal.exe
 ```
+
+The build produces a single `LazyCatTerminal.exe` for distribution. On first launch, it extracts the bundled interface, DLLs, and runtime configuration into a per-user cache.
 
 Click **New connection** to get started, or open a saved connection from **Session Manager**. For connection settings and step-by-step instructions, see the [Chinese user guide](./使用说明.md).
