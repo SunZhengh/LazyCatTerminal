@@ -9,11 +9,12 @@ namespace BenchTerm {
 // Add each release at the head of this offline catalog. The first entry, Windows file metadata,
 // diagnostic logs and Settings share the same current version.
 internal static class ReleaseHistory {
- internal const string Current="1.34";
+ internal const string Current="1.35";
  static object Entry(string version,string title,params string[][] notes){return new{version=version,title=title,notes=notes};}
  static string[] Note(string type,string text){return new[]{type,text};}
  internal static readonly object[] Entries={
-  Entry(Current,"「皆尽」血泊积累",Note("新增","连接后，血液在前 6 分钟贴着窗口底部铺开。铺满后液面缓慢抬升，持续连接 1 小时达到 Command 输入区的下沿。"),Note("使用","血泊按当前标签各自的连接时长积累。断开时立即清空，重连后重新计时。")),
+  Entry(Current,"启动后显示空工作区",Note("变更","打开软件后显示空工作区。点击「新建连接」，或从「会话管理器」打开已保存的会话。")),
+  Entry("1.34","「皆尽」血泊积累",Note("新增","连接后，血液在前 6 分钟贴着窗口底部铺开。铺满后液面缓慢抬升，持续连接 1 小时达到 Command 输入区的下沿。"),Note("使用","血泊按当前标签各自的连接时长积累。断开时立即清空，重连后重新计时。")),
   Entry("1.33","「镜花水月」局部起裂与慢水纹",Note("变更","断开、重连或切换标签时，裂纹先出现在操作位置。500 毫秒后，整窗玻璃才碎开并落到底部。水纹增至七圈，逐圈缓慢扩散至窗口四角。"),Note("使用","系统开启「减少动态效果」时，水纹保留五圈，碎裂仍分成局部起裂和全窗崩碎两段。")),
   Entry("1.32","「镜花水月」全窗水纹与落地碎片",Note("变更","水纹从操作点扩散到窗口四角。碎裂时，带反光的玻璃片从触发位置向外弹开、旋转下落，在窗口底部轻弹并短暂堆积后淡出。")),
   Entry("1.31","蓝染惣右介 · 镜花水月",Note("新增","黑白紫配色和深紫终端背景。已连接时，在 Command 按下、输入或发送，以及按下按钮栏的按钮或快捷键，会从操作位置扩散水波纹。"),Note("使用","断开、重新连接或切换标签时，玻璃从对应按钮或标签的位置碎裂。开启系统的「减少动态效果」时，水纹较短，裂纹淡出。")),
