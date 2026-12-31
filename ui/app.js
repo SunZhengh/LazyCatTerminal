@@ -164,7 +164,34 @@ function openSession(c){if(pendingOpen)return;pendingOpen=true;$('open').disable
 function connectionValues(){const val=k=>$(k).value.trim(),num=k=>Number(val(k));const common={name:val('profileName'),kind};if(kind==='ssh')return {...common,sshHost:val('sshHost'),sshPort:num('sshPort'),sshUser:val('sshUser'),sshAuth:val('sshAuth'),sshKey:val('sshAuth')==='key'?val('sshKey'):''};if(kind==='ps')return {...common,shell:val('shell'),cwd:val('cwd')};if(kind==='wsl')return {...common,wslDistro:$('wslDistro').value,wslCwd:$('wslCwd').value};const hw={...common,encoding:val('encoding'),echo:val('echo')==='on'};if(kind==='serial')return {...hw,port:val($('port').value==='manual'?'manualPort':'port').toUpperCase(),baud:num('baud'),bits:num('bits'),stop:val('stop'),flow:val('flow'),parity:val('parity')};return {...hw,mode:val('mode'),tcp:num('tcp'),channel:num('channel'),commander:val('commander'),probe:val('probe'),chip:val('chip'),iface:val('iface'),speed:num('speed')}}
 $('open').onclick=()=>openSession(connectionValues());
 function decode(m){if(m.mode!=='escape')return m.text;let a='';for(let i=0;i<m.text.length;i++){let c=m.text[i];if(c!=='\\'){a+=c;continue}let k=m.text[++i];if(k==='x'){let h=m.text.slice(i+1,i+3);if(!/^[0-9a-f]{2}$/i.test(h))throw Error(tr('转义格式应为 \\xHH'));a+=String.fromCharCode(parseInt(h,16));i+=2}else if(Object.hasOwn({r:1,n:1,t:1,'\\':1},k))a+=({r:'\r',n:'\n',t:'\t','\\':'\\'})[k];else throw Error(tr('不支持的转义，请检查按钮内容。'))}return a}
-function runMacro(m){try{sendTo(sessions.get(active),decode(m)+(ends[m.end]||''),true)}catch(e){toast(e.message)}}function renderBar(){setTheme(ws.theme);kwCompile(ws);syncEnglishInput();$('brandMark').dataset.icon=prefs.appIcon;const sel=$('bars');sel.replaceChildren(...ws.groups.map((g,i)=>opt(i,displayName(g))));sel.value=ws.group;const list=$('buttons');list.replaceChildren();for(const m of ws.groups[ws.group].items){const b=make('button');if(m.builtinName)b.dataset.builtin=m.builtinName;if(m.key)b.append(make('kbd',m.key));b.append(document.createTextNode(displayName(m)));b.title=m.text+(m.end==='None'?'':` [${m.end}]`);b.onclick=()=>runMacro(m);list.append(b)}}
+function runMacro(m){try{sendTo(sessions.get(active),decode(m)+(ends[m.end]||''),true)}catch(e){toast(e.message)}}
+function renderBar() {
+  setTheme(ws.theme);
+  kwCompile(ws);
+  syncEnglishInput();
+  $('brandMark').dataset.icon = prefs.appIcon;
+  const sel = $('bars');
+  sel.replaceChildren(...ws.groups.map((g,i)=>opt(i,displayName(g))));
+  sel.value = ws.group;
+  const list = $('buttons');
+  list.replaceChildren();
+  for (const m of ws.groups[ws.group].items) {
+    const b = make('button');
+    if (m.builtinName) b.dataset.builtin = m.builtinName;
+    if (m.key) b.append(make('kbd',m.key));
+    b.append(document.createTextNode(displayName(m)));
+    b.title = m.text + (m.end === 'None' ? '' : ` [${m.end}]`);
+    b.onclick = event => {
+      runMacro(m);
+      if (event.detail === 0) return; // Keep button focus for keyboard navigation.
+      const s = sessions.get(active);
+      if (s?.compat && s.state === 'live') $('cmd').focus();
+      else if (s) s.term.focus();
+      else b.blur();
+    };
+    list.append(b);
+  }
+}
 $('bars').onchange=()=>{lastGroup=ws.group;ws.group=+$('bars').value;renderBar();saveKind='group';post('save',{prefs:{...prefs,workspace:ws}})};window.addEventListener('keydown',e=>{if(e.isComposing||document.querySelector('dialog[open]'))return;if(e.ctrlKey&&e.shiftKey&&e.code==='KeyL'){e.preventDefault();$('cmd').focus();return}if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&/^F([1-9]|1[0-2])$/.test(e.key)){const items=ws?.groups[ws.group]?.items,index=items?.findIndex(x=>x.key===e.key)??-1;if(index>=0){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){Aizen.ripple($('buttons').children[index]);runMacro(items[index])}}}},true);
 function releaseNotes(version,entries){if(uiLocale==='en')entries=entries.map(e=>{const t=releaseEnglish[e.version];if(!t)return e;const labels={'新增':'New','更名':'Rename','作者':'Author','保护':'Safeguards','安全':'Security','修复':'Fix','诊断':'Diagnostics','边界':'Scope','使用':'Usage','变更':'Change','兼容':'Compatibility','终端':'Terminal','设备':'Devices','输入':'Input','日志':'Logging'};return {...e,title:t[0],notes:e.notes.map(([k,v],i)=>[labels[k]||k,t[i+1]||v])}});$('runningVersion').textContent=tr('当前版本：LazyCatTerminal ')+version;const list=$('releases');list.replaceChildren();for(const item of entries){const d=make('details',null,'macro'),s=make('summary');d.dataset.version=item.version;d.open=item.version===version;s.style.cursor='pointer';s.append(make('strong','v'+item.version+'　'),document.createTextNode(item.title));d.append(s);for(const [label,text] of item.notes){const line=make('p',null,'help');line.append(make('strong',label+(uiLocale==='en'?': ':'：')),document.createTextNode(text));d.append(line)}list.append(d)}$('firstRelease').onclick=()=>{const d=list.lastElementChild;if(d){d.open=true;d.querySelector('summary').focus();d.scrollIntoView({block:'start'})}}}
 function previewAppIcon() {

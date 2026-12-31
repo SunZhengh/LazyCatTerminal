@@ -1,6 +1,7 @@
 'use strict';
 // English counterparts of the bundled release notes, keyed by stable release number.
 const releaseEnglish={
+'1.38':['Button bar focus after mouse clicks','Clicking a shortcut button returns keyboard focus to the active session input. Press Enter to continue in the session.'],
 '1.37':['Reconnect with Enter','Press Enter inside a disconnected terminal to reconnect in the same tab. The terminal regains keyboard focus after you click Disconnect.'],
 '1.36':['Single-file distribution','Double-click LazyCatTerminal.exe to start. The app extracts its bundled interface, DLLs, and runtime configuration into a per-user cache on first launch.'],
 '1.35':['Empty workspace at startup','The app opens to an empty workspace. Click New connection or open a saved session from Session Manager.'],
