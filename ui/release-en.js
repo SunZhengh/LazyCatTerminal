@@ -1,6 +1,7 @@
 'use strict';
 // English counterparts of the bundled release notes, keyed by stable release number.
 const releaseEnglish={
+'1.37':['Reconnect with Enter','Press Enter inside a disconnected terminal to reconnect in the same tab. The terminal regains keyboard focus after you click Disconnect.'],
 '1.36':['Single-file distribution','Double-click LazyCatTerminal.exe to start. The app extracts its bundled interface, DLLs, and runtime configuration into a per-user cache on first launch.'],
 '1.35':['Empty workspace at startup','The app opens to an empty workspace. Click New connection or open a saved session from Session Manager.'],
 '1.34':['Minazuki accumulating blood pool','After connecting, blood spreads across the bottom of the window for six minutes. Once it covers the floor, the surface slowly rises and reaches the lower edge of Command at one hour.','The pool follows the current tab’s connection time. Disconnecting clears it immediately. Reconnecting starts the timer again from zero.'],

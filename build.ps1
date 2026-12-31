@@ -42,7 +42,9 @@ try {
         & $csc @appArgs /target:exe /main:BenchTerm.Checks "/out:$checks" @src "$dir\tests\Checks.cs"
         if ($LASTEXITCODE -ne 0) { throw 'Test build failed.' }
 
-        $mock = Join-Path $work 'JLink.exe'
+        $mockDir = Join-Path $work ('BenchTerm-mock-' + [guid]::NewGuid().ToString('N'))
+        [IO.Directory]::CreateDirectory($mockDir) | Out-Null
+        $mock = Join-Path $mockDir 'JLink.exe'
         & $csc /nologo /target:exe /codepage:65001 "/out:$mock" "$dir\tests\MockCommander.cs"
         if ($LASTEXITCODE -ne 0) { throw 'Mock build failed.' }
         $previousMock = $env:BENCHTERM_TEST_MOCK

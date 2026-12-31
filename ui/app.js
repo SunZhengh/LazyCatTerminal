@@ -10,6 +10,9 @@ function fit(){let s=sessions.get(active);if(s&&s.box.clientWidth>20){s.fit.fit(
 function setSessionState(session, state) {
   session.state = state;
   session.connectedAt = state === 'live' && !session.changing ? session.connectedAt ?? performance.now() : null;
+  if (state === 'closed' && session.id === active && document.activeElement === $('cmd')) {
+    session.term.focus();
+  }
 }
 function linkButtons(s){const busy=!s||s.changing||s.state==='restarting';$('dropLink').disabled=busy||s.state==='closed';$('renewLink').disabled=busy||!['closed','live'].includes(s.state)}
 function linkCommand(reopen, event) {
@@ -19,6 +22,7 @@ function linkCommand(reopen, event) {
   s.changing = true;
   s.connectedAt = null;
   stateLine();
+  if (!reopen) s.term.focus();
   post(reopen ? 'tabReconnect' : 'tabDisconnect', {id:s.id});
 }
 $('dropLink').onclick=event=>linkCommand(false,event);$('renewLink').onclick=event=>linkCommand(true,event);$('forgetSecret').onclick=()=>post('forgetSsh',{config:connectionValues()});
@@ -41,11 +45,39 @@ function activate(id, event) {
   s?.kw?.schedule();
   s?.term.focus();
 }
+function bindTerminalKeys(session) {
+  const t = session.term;
+  let reconnectKeyHeld = false;
+  t.attachCustomKeyEventHandler(e => {
+    if (e.type === 'keydown' && e.key === 'Enter') {
+      // A held reconnect key can keep repeating after the replacement connection goes live.
+      if (!e.repeat) reconnectKeyHeld = false;
+      const plain = !e.isComposing && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
+      if (reconnectKeyHeld || (plain && session.id === active && session.state === 'closed')) {
+        e.preventDefault();
+        if (!e.repeat) {
+          reconnectKeyHeld = true;
+          linkCommand(true, e);
+        }
+        return false;
+      }
+    }
+    if (e.ctrlKey && e.shiftKey && ['KeyC', 'KeyV'].includes(e.code)) {
+      if (e.type === 'keydown') {
+        e.preventDefault();
+        if (e.code === 'KeyV') post('paste', {id:session.id});
+        else if (t.hasSelection()) post('copy', {text:t.getSelection()});
+      }
+      return false;
+    }
+    return true;
+  });
+}
 function closeTab(id){const s=sessions.get(id);if(!s)return;if(tabMenuTarget===s)hideTabMenu();post('close',{id});s.kw?.dispose();s.term.dispose();s.tab.remove();s.box.remove();sessions.delete(id);if(id===active)activate([...sessions.keys()].pop()||null)}
 // Use xterm's completed selection, not DOM text: wrapped lines, CJK and highlighting remain plain text.
 function bindMouseClipboard(s){const t=s.term,box=s.box,usable=()=>s.id===active&&!document.querySelector('dialog[open]');t.onSelectionChange(()=>{if(!usable()||!t.hasSelection())return;const text=t.getSelection();if(text)post('copy',{id:s.id,text})});const consume=e=>{e.preventDefault();e.stopImmediatePropagation()};for(const name of ['mousedown','mouseup','auxclick'])box.addEventListener(name,e=>{if(e.button===2)consume(e)},true);box.addEventListener('contextmenu',e=>{consume(e);if(e.button===2&&usable()&&s.state==='live'){t.focus();post('paste',{id:s.id})}},true)}
 function applyClipboardPaste(s,text){if(s.id!==active||s.state!=='live'||!text||document.querySelector('dialog[open]'))return;if(!s.compat){s.term.paste(text);return}const cmd=$('cmd');cmd.focus();const parts=text.replace(/\r\n?/g,'\n').split('\n');cmd.setRangeText(parts[0],cmd.selectionStart,cmd.selectionEnd,'end');if(parts.length>1){parts[0]=cmd.value;const suffix=parts.pop();sendTo(s,parts.join('\n')+'\n');cmd.value=suffix;s.draft=suffix}Aizen.inputRipple()}
-function newTab(m){pendingOpen=false;$('open').disabled=false;if($('connection').open)$('connection').close();const c=m.config,shell=['ps','wsl','ssh'].includes(c.kind),box=make('div',null,'screen');$('screens').append(box);const t=new Terminal({...terminalThemeOptions(),fontFamily:`"${ws.font}", Consolas, "Microsoft YaHei UI", monospace`,fontSize:ws.size,lineHeight:1.12,scrollback:10000,cursorBlink:true,convertEol:!shell,allowProposedApi:false,allowWindowOps:false});const f=new FitAddon.FitAddon();t.loadAddon(f);t.open(box);t.textarea.readOnly=ws.forceEnglishInput===true;const tab=make('div',null,'tab'),dot=make('span',null,'dot wait'),label=make('span',m.title),close=make('button','×');close.title=tr('关闭此会话');tab.title=m.title;tab.dataset.kind=c.kind;tab.append(dot,label,close);$('tabs').append(tab);const s={id:m.id,c,term:t,fit:f,tab,dot,box,state:'wait',connectedAt:null,echo:!!c.echo,eol:shell?'CR':(c.kind==='serial'?'CRLF':'LF'),hist:[],pos:0,draft:''};sessions.set(m.id,s);bindTabMenu(s);bindMouseClipboard(s);kwAttach(s);tab.onclick=event=>activate(s.id,event);close.onclick=e=>{e.stopPropagation();closeTab(s.id)};t.onData(v=>{if(s.state!=='live')return;if(s.compat){$('cmd').focus();if(v==='\r'){Aizen.inputRipple();submitCmd()}else if(v==='\x7f'){$('cmd').value=$('cmd').value.slice(0,-1);Aizen.inputRipple()}else if(!/[\x00-\x1f]/.test(v)){$('cmd').value+=v;Aizen.inputRipple()}return}sendTo(s,v,true)});t.onResize(v=>{if(s.state==='live')post('resize',{id:s.id,...v})});t.attachCustomKeyEventHandler(e=>{if(e.ctrlKey&&e.shiftKey&&['KeyC','KeyV'].includes(e.code)){if(e.type==='keydown'){e.preventDefault();if(e.code==='KeyC'){if(t.hasSelection())post('copy',{text:t.getSelection()})}else post('paste',{id:s.id})}return false}return true});activate(s.id)}
+function newTab(m){pendingOpen=false;$('open').disabled=false;if($('connection').open)$('connection').close();const c=m.config,shell=['ps','wsl','ssh'].includes(c.kind),box=make('div',null,'screen');$('screens').append(box);const t=new Terminal({...terminalThemeOptions(),fontFamily:`"${ws.font}", Consolas, "Microsoft YaHei UI", monospace`,fontSize:ws.size,lineHeight:1.12,scrollback:10000,cursorBlink:true,convertEol:!shell,allowProposedApi:false,allowWindowOps:false});const f=new FitAddon.FitAddon();t.loadAddon(f);t.open(box);t.textarea.readOnly=ws.forceEnglishInput===true;const tab=make('div',null,'tab'),dot=make('span',null,'dot wait'),label=make('span',m.title),close=make('button','×');close.title=tr('关闭此会话');tab.title=m.title;tab.dataset.kind=c.kind;tab.append(dot,label,close);$('tabs').append(tab);const s={id:m.id,c,term:t,fit:f,tab,dot,box,state:'wait',connectedAt:null,echo:!!c.echo,eol:shell?'CR':(c.kind==='serial'?'CRLF':'LF'),hist:[],pos:0,draft:''};sessions.set(m.id,s);bindTabMenu(s);bindMouseClipboard(s);kwAttach(s);tab.onclick=event=>activate(s.id,event);close.onclick=e=>{e.stopPropagation();closeTab(s.id)};t.onData(v=>{if(s.state!=='live'||s.changing)return;if(s.compat){$('cmd').focus();if(v==='\r'){Aizen.inputRipple();submitCmd()}else if(v==='\x7f'){$('cmd').value=$('cmd').value.slice(0,-1);Aizen.inputRipple()}else if(!/[\x00-\x1f]/.test(v)){$('cmd').value+=v;Aizen.inputRipple()}return}sendTo(s,v,true)});t.onResize(v=>{if(s.state==='live')post('resize',{id:s.id,...v})});bindTerminalKeys(s);activate(s.id)}
 function sendTo(s,text,local=false){if(!s||s.state!=='live'){toast(tr('请先连接会话'));return}if(!text)return;post('send',{id:s.id,text});if(local&&s.echo&&s.c.kind!=='ps'&&s.c.kind!=='wsl')s.term.write(text.replace(/\r\n|\r|\n/g,'\r\n'))}
 function submitCmd(){const s=sessions.get(active);if(!s||s.state!=='live')return;const v=$('cmd').value;sendTo(s,v+ends[$('eol').value],true);if(v&&s.hist[s.hist.length-1]!==v){s.hist.push(v);if(s.hist.length>100)s.hist.shift()}s.pos=s.hist.length;s.draft='';$('cmd').value='';$('cmd').focus()}
 $('cmd').onkeydown = e => {

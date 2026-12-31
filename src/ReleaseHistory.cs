@@ -9,11 +9,12 @@ namespace BenchTerm {
 // Add each release at the head of this offline catalog. The first entry, Windows file metadata,
 // diagnostic logs and Settings share the same current version.
 internal static class ReleaseHistory {
- internal const string Current="1.36";
+ internal const string Current="1.37";
  static object Entry(string version,string title,params string[][] notes){return new{version=version,title=title,notes=notes};}
  static string[] Note(string type,string text){return new[]{type,text};}
  internal static readonly object[] Entries={
-  Entry(Current,"单文件发行",Note("变更","双击 LazyCatTerminal.exe 即可启动。界面、DLL 和运行配置已内置，首次运行时自动展开到当前用户的本地缓存。")),
+  Entry(Current,"终端回车重连",Note("修复","在已断开的终端标签内按 Enter，即可在原标签重新连接。点击顶栏「断开」后，键盘焦点会回到终端。")),
+  Entry("1.36","单文件发行",Note("变更","双击 LazyCatTerminal.exe 即可启动。界面、DLL 和运行配置已内置，首次运行时自动展开到当前用户的本地缓存。")),
   Entry("1.35","启动后显示空工作区",Note("变更","打开软件后显示空工作区。点击「新建连接」，或从「会话管理器」打开已保存的会话。")),
   Entry("1.34","「皆尽」血泊积累",Note("新增","连接后，血液在前 6 分钟贴着窗口底部铺开。铺满后液面缓慢抬升，持续连接 1 小时达到 Command 输入区的下沿。"),Note("使用","血泊按当前标签各自的连接时长积累。断开时立即清空，重连后重新计时。")),
   Entry("1.33","「镜花水月」局部起裂与慢水纹",Note("变更","断开、重连或切换标签时，裂纹先出现在操作位置。500 毫秒后，整窗玻璃才碎开并落到底部。水纹增至七圈，逐圈缓慢扩散至窗口四角。"),Note("使用","系统开启「减少动态效果」时，水纹保留五圈，碎裂仍分成局部起裂和全窗崩碎两段。")),
